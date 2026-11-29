@@ -18,7 +18,7 @@ const SrsScheduler = preload("res://scripts/srs_scheduler.gd")
 const Achievements = preload("res://scripts/achievements.gd")
 const Rangers = preload("res://scripts/rangers.gd")
 const PrologueScene = preload("res://scenes/prologue_chapter.tscn")
-const VERSION = "0.9.9.7"
+const VERSION = "0.10.0_dev1"
 const SAVE_SLOT_COUNT = 3
 const HudWidgets = preload("res://scripts/hud_widgets.gd")
 const LoreCodexUI = preload("res://scripts/lore_codex_ui.gd")
@@ -118,6 +118,7 @@ var setting_strict_cb: CheckBox
 var setting_autospeak_cb: CheckBox
 var setting_shake_cb: CheckBox
 var setting_ahsarah_unlock_cb: CheckBox
+var setting_rangers_unlock_cb: CheckBox
 var setting_tp_cb: CheckBox
 var setting_sfx_slider: HSlider
 var setting_sfx_lbl: Label
@@ -205,6 +206,9 @@ var compendium_button: Button
 var lore_codex_button: Button
 var nav_story_btn: Button
 var deploy_drawer: Panel
+var deploy_ranger_bar: Panel
+var deploy_ranger_buttons: Dictionary = {}
+var deploy_ranger_info_lbl: Label
 var deploy_title_lbl: Label
 var deploy_status_lbl: Label
 var deploy_accent_rail: ColorRect
@@ -312,6 +316,7 @@ func _ready():
 	lore_codex.setup(self)
 	_build_camp_display_stand()
 	refresh_camp_display_stand()
+	apply_active_ranger_visuals()
 	_sync_settings_ui()
 	_apply_initial_menu_selection()
 	_refresh_menu()
@@ -732,6 +737,7 @@ func switch_save_slot(slot_idx: int) -> bool:
 		switch_map("yanshan")
 	if is_instance_valid(camp_display_stand):
 		refresh_camp_display_stand()
+	apply_active_ranger_visuals()
 	_sync_settings_ui()
 	_apply_initial_menu_selection()
 	_refresh_menu()
@@ -1776,7 +1782,8 @@ func _build_ui():
 	sidebar_brand_rail.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	brand_plate.add_child(sidebar_brand_rail)
 
-	_text(brand_plate, "YANSHAN FORCE // SYS v" + VERSION, Vector2(14, 8), Vector2(168, 14), 10, Color("6ca0ad"))
+	var sys_ver_lbl: Label = _text(brand_plate, "YANSHAN // v" + VERSION, Vector2(14, 8), Vector2(152, 14), 10, Color("6ca0ad"))
+	sys_ver_lbl.clip_text = true
 	menu_title = _text(brand_plate, "烟山行动", Vector2(14, 24), Vector2(148, 30), 22, Color("f4fffa"))
 	menu_title.clip_text = true
 	_text(brand_plate, "TACTICAL WORD OPS", Vector2(14, 52), Vector2(148, 14), 10, Color("ffb84d"))
@@ -1935,6 +1942,48 @@ func _build_ui():
 	abandon_button = _button(sidebar, "✕ 放弃本局", Rect2(12, 674, 242, 34), func(): _end_run(false, "放弃本局"))
 	_style_mech_button(abandon_button, Color("3c1618"), Color("9e383c"), Color("ffe4e4"), Color("ff5c5c"), 4)
 	abandon_button.hide()
+
+	# v0.10.0 FLOATING RANGER DEPLOYMENT SELECTOR BAR ABOVE DEPLOYMENT CONSOLE (x=288..1260, y=504..546)
+	deploy_ranger_bar = Panel.new()
+	deploy_ranger_bar.position = Vector2(288, 504)
+	deploy_ranger_bar.size = Vector2(972, 42)
+	var drb_st := StyleBoxFlat.new()
+	drb_st.bg_color = Color(0.032, 0.056, 0.072, 0.92)
+	drb_st.border_color = Color("2d4756")
+	drb_st.set_border_width_all(1)
+	drb_st.border_width_left = 3
+	drb_st.set_corner_radius_all(3)
+	deploy_ranger_bar.add_theme_stylebox_override("panel", drb_st)
+	menu.add_child(deploy_ranger_bar)
+
+	_text(deploy_ranger_bar, "游侠出战编队 //", Vector2(14, 11), Vector2(114, 20), 12, Color("86b6c4"))
+	deploy_ranger_buttons.clear()
+	var ranger_bar_defs := [
+		["shaoyu", 132, 134],
+		["qinghe", 272, 152],
+		["zhuying", 430, 152],
+	]
+	for rd in ranger_bar_defs:
+		var r_id: String = str(rd[0])
+		var rx: int = int(rd[1])
+		var rw: int = int(rd[2])
+		var rb: Button = _button(deploy_ranger_bar, r_id, Rect2(rx, 6, rw, 30), func():
+			if is_instance_valid(rangers):
+				var ok: bool = rangers.select_ranger(r_id, true)
+				var r_meta: Dictionary = Rangers.RANGERS.get(r_id, {})
+				if is_instance_valid(menu_status):
+					if ok:
+						menu_status.text = "✦ 已切换出战游侠：【%s · %s】" % [str(r_meta.get("name", r_id)), str(r_meta.get("title", ""))]
+					else:
+						menu_status.text = "🔒 需名望 %d 解锁【%s】（可在 ⚙ 设置开启游侠试玩开关）" % [int(r_meta.get("reputation_req", 600)), str(r_meta.get("name", r_id))]
+				_refresh_menu()
+		)
+		rb.add_theme_font_size_override("font_size", 12)
+		deploy_ranger_buttons[r_id] = rb
+
+	deploy_ranger_info_lbl = _text(deploy_ranger_bar, "", Vector2(592, 11), Vector2(368, 20), 11, Color("b4d8cf"))
+	deploy_ranger_info_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	deploy_ranger_info_lbl.clip_text = true
 
 	# FLOATING GUNMETAL TACTICAL DEPLOYMENT CONSOLE OVER BOTTOM OF 3D WAR MAP (x=288..1260, y=552..706)
 	deploy_drawer = Panel.new()
@@ -2137,8 +2186,8 @@ func _build_ui():
 
 	setting_ahsarah_unlock_cb = CheckBox.new()
 	setting_ahsarah_unlock_cb.text = "试玩快捷开关：直接解锁【阿萨拉堡垒】战区（家长/试玩体验用）"
-	setting_ahsarah_unlock_cb.position = Vector2(652, 416)
-	setting_ahsarah_unlock_cb.size = Vector2(526, 26)
+	setting_ahsarah_unlock_cb.position = Vector2(652, 414)
+	setting_ahsarah_unlock_cb.size = Vector2(526, 24)
 	setting_ahsarah_unlock_cb.add_theme_font_size_override("font_size", 13)
 	setting_ahsarah_unlock_cb.toggled.connect(func(on: bool):
 		rules.set_setting("unlock_ahsarah_preview", on)
@@ -2152,24 +2201,38 @@ func _build_ui():
 	)
 	settings_panel.add_child(setting_ahsarah_unlock_cb)
 
+	setting_rangers_unlock_cb = CheckBox.new()
+	setting_rangers_unlock_cb.text = "试玩快捷开关：直接解锁全部已实装游侠【苏青禾 / 竹影】（家长/试玩体验用）"
+	setting_rangers_unlock_cb.position = Vector2(652, 440)
+	setting_rangers_unlock_cb.size = Vector2(526, 24)
+	setting_rangers_unlock_cb.add_theme_font_size_override("font_size", 13)
+	setting_rangers_unlock_cb.toggled.connect(func(on: bool):
+		rules.set_setting("unlock_rangers_preview", on)
+		rules.ensure_ranger_profile()
+		apply_active_ranger_visuals()
+		_save()
+		_refresh_menu()
+	)
+	settings_panel.add_child(setting_rangers_unlock_cb)
+
 	# v0.9.9.6: 3 Independent Local Save Slots Switcher (Slot 1 = legacy-compatible main save)
 	var slot_div := ColorRect.new()
-	slot_div.position = Vector2(652, 452)
+	slot_div.position = Vector2(652, 470)
 	slot_div.size = Vector2(524, 1)
 	slot_div.color = Color("2b4a56")
 	settings_panel.add_child(slot_div)
 
-	_text(settings_panel, "🗂 本地多存档槽位（3 槽完全独立 · 家庭双人轮流游玩互不干扰）", Vector2(652, 460), Vector2(526, 22), 13, GOLD)
+	_text(settings_panel, "🗂 本地多存档槽位（3 槽完全独立 · 家庭双人轮流游玩互不干扰）", Vector2(652, 476), Vector2(526, 20), 13, GOLD)
 	save_slot_buttons.clear()
 	for s_i in range(1, SAVE_SLOT_COUNT + 1):
-		var sb: Button = _button(settings_panel, "存档槽 %d" % s_i, Rect2(652 + (s_i - 1) * 178, 488, 168, 56), switch_save_slot.bind(s_i))
+		var sb: Button = _button(settings_panel, "存档槽 %d" % s_i, Rect2(652 + (s_i - 1) * 178, 502, 168, 54), switch_save_slot.bind(s_i))
 		sb.add_theme_font_size_override("font_size", 12)
 		save_slot_buttons.append(sb)
-	save_slot_info_label = _text(settings_panel, "当前使用：存档槽 1（主档 · 自动兼容全部历史旧档与升级前安全备份）", Vector2(652, 550), Vector2(526, 24), 12, Color("9ef5dc"))
+	save_slot_info_label = _text(settings_panel, "当前使用：存档槽 1（主档 · 自动兼容全部历史旧档与升级前安全备份）", Vector2(652, 562), Vector2(526, 22), 12, Color("9ef5dc"))
 
 	var set_note: Label = _text(settings_panel,
 		"说明：\n• 局内按 [P]/[F5] 秒切 1P/3P 视角；按 [F1] 开关完整战况与按键表。\n• 英语读音拥有最高优先级，播报单词时自动压低敌方中文喊话。\n• 低配核显可按 [F6] 关闭实时阴影，或使用「低负载启动.cmd」/「核显目标机复测.cmd」。",
-		Vector2(652, 582), Vector2(526, 98), 12, Color("9ec4b5"))
+		Vector2(652, 588), Vector2(526, 94), 12, Color("9ec4b5"))
 	set_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	settings_panel.hide()
 
@@ -2250,6 +2313,8 @@ func _sync_settings_ui():
 		setting_autospeak_cb.set_pressed_no_signal(bool(st.get("auto_speak_on_switch", true)))
 	if is_instance_valid(setting_ahsarah_unlock_cb):
 		setting_ahsarah_unlock_cb.set_pressed_no_signal(bool(st.get("unlock_ahsarah_preview", false)))
+	if is_instance_valid(setting_rangers_unlock_cb):
+		setting_rangers_unlock_cb.set_pressed_no_signal(bool(st.get("unlock_rangers_preview", false)))
 	if is_instance_valid(setting_tp_cb):
 		setting_tp_cb.set_pressed_no_signal(bool(st.get("default_third_person", false)))
 	if is_instance_valid(setting_sfx_slider):
@@ -2487,8 +2552,66 @@ func _refresh_progress():
 		sentences.size(), pending, rules.profile.coins, rules.profile.points
 	]
 
+func apply_active_ranger_visuals():
+	var rid := "shaoyu"
+	if is_instance_valid(rangers):
+		rid = rangers.active_ranger_id()
+	else:
+		rules.ensure_ranger_profile()
+		rid = str(rules.profile.get("active_ranger", "shaoyu"))
+	if is_instance_valid(player):
+		if is_instance_valid(player.player_body) and player.player_body.has_method("set_ranger"):
+			player.player_body.set_ranger(rid)
+		if is_instance_valid(player.weapon_view) and player.weapon_view.has_method("refresh_ranger_sleeves"):
+			player.weapon_view.refresh_ranger_sleeves()
+	_update_ranger_skill_hud()
+	_refresh_deploy_ranger_bar()
+
+func _refresh_deploy_ranger_bar():
+	if not is_instance_valid(deploy_ranger_bar) or not is_instance_valid(rangers):
+		return
+	var in_run: bool = rules.phase in ["active", "extracting"]
+	var cur_id: String = rangers.active_ranger_id()
+	var icons := {"shaoyu": "⚡", "qinghe": "🌿", "zhuying": "🗡"}
+	for rid in deploy_ranger_buttons:
+		var btn: Button = deploy_ranger_buttons[rid]
+		if not is_instance_valid(btn):
+			continue
+		var r: Dictionary = Rangers.RANGERS.get(rid, {})
+		var unlocked: bool = rangers.is_ranger_unlocked(rid)
+		var is_cur: bool = (rid == cur_id)
+		var ic: String = str(icons.get(rid, "◈"))
+		if is_cur:
+			btn.text = "★ %s %s" % [ic, str(r.name)]
+		elif unlocked:
+			btn.text = "%s %s · %s" % [ic, str(r.name), str(r.title).left(2)]
+		else:
+			btn.text = "🔒 %s (%d名望)" % [str(r.name), int(r.reputation_req)]
+		btn.disabled = in_run
+		btn.tooltip_text = "%s（%s）\n[V] %s：%s\n被动：%s" % [
+			str(r.name), str(r.title), str(r.skill_name), str(r.skill_desc), str(r.passive_desc)
+		]
+		var acc: Color = r.get("accent", MINT)
+		if is_cur:
+			_style_mech_button(btn, acc.darkened(0.76), acc, Color("f6fffb"), acc.lightened(0.18), 4)
+		elif unlocked:
+			_style_mech_button(btn, Color("111d25"), Color("2e4c5a"), Color("d4e8f0"), acc.darkened(0.20), 3)
+		else:
+			_style_mech_button(btn, Color("0f1419"), Color("2b3942"), Color("7f949e"), Color("42545e"), 2)
+	if is_instance_valid(deploy_ranger_info_lbl):
+		var ar: Dictionary = rangers.active_ranger()
+		var short_map := {
+			"shaoyu": "[V] 天生神力 · 7.8m 震地击倒1.5s · 冷却30s",
+			"qinghe": "[V] 青囊脉冲 · +40血/+35盾/瞬满弹匣/6s疾装 · 本草+35%",
+			"zhuying": "[V] 竹影轻身 · 5.5s无声/+28%移速/石卫2.2m · 降噪55%",
+		}
+		deploy_ranger_info_lbl.text = str(short_map.get(cur_id, "[V] " + str(ar.skill_name)))
+		var acc_c: Color = ar.get("accent", MINT)
+		deploy_ranger_info_lbl.add_theme_color_override("font_color", acc_c.lightened(0.20))
+
 func _refresh_menu(result = ""):
 	_refresh_progress()
+	_refresh_deploy_ranger_bar()
 	var collected = rules.profile.collection.size()
 	var total_collectibles = Rules.total_collectible_count()
 	var ach_cnt: int = int(achievements.unlocked_count()) if is_instance_valid(achievements) else 0
@@ -2770,7 +2893,13 @@ func start_action(as_combat = false, op_tier: String = "normal"):
 		if eff_combat and is_ahsarah_map() and is_instance_valid(achievements):
 			achievements.record_stat("ahsarah_entered", 1)
 		if eff_combat or is_prologue_req:
-			rules.inc_lore_stat("shaoyu_runs", 1)
+			var cur_rid: String = rangers.active_ranger_id() if is_instance_valid(rangers) else "shaoyu"
+			if cur_rid == "qinghe":
+				rules.inc_lore_stat("qinghe_runs", 1)
+			elif cur_rid == "zhuying":
+				rules.inc_lore_stat("zhuying_runs", 1)
+			else:
+				rules.inc_lore_stat("shaoyu_runs", 1)
 		if is_prologue_req:
 			rules.mark_lore_scene("prologue")
 		elif active_map_id == "ahsarah":
@@ -2785,6 +2914,7 @@ func start_action(as_combat = false, op_tier: String = "normal"):
 			loot_container_ui.reset()
 		if is_instance_valid(rangers):
 			rangers.reset_for_run(eff_combat, is_prologue_req)
+		apply_active_ranger_visuals()
 		player.medkits = rules.starter_medkits()
 		player.grenades = rules.starter_grenades()
 		player.stims = rules.starter_stims()
@@ -3486,20 +3616,33 @@ func _update_ranger_skill_hud():
 	if not is_instance_valid(skill_panel) or not is_instance_valid(rangers):
 		return
 	var ar: Dictionary = rangers.active_ranger()
+	var acc: Color = ar.get("accent", Color("ffd15c"))
 	var cd_max: float = maxf(1.0, rangers.effective_skill_cooldown())
 	var cd_left: float = float(rangers.skill_cooldown_left)
 	var ready_now: bool = cd_left <= 0.001
 	var frac: float = 1.0 if ready_now else clampf(1.0 - (cd_left / cd_max), 0.0, 1.0)
+	var buff_tag: String = rangers.active_buff_hud_tag()
 	skill_bar_fill.size.x = 268.0 * frac
 	if is_instance_valid(slot_skill):
+		if slot_skill.has_method("set_custom_accent"):
+			slot_skill.set_custom_accent(acc)
 		slot_skill.update_state(1 if ready_now else 0, frac, cd_left)
 	var st = skill_panel.get_theme_stylebox("panel")
+	var icon_map := {"shaoyu": "⚡", "qinghe": "🌿", "zhuying": "🗡"}
+	var ic: String = str(icon_map.get(str(ar.id), "⚡"))
 	if ready_now:
-		skill_label.text = "⚡ %s · [%s] %s · 就绪！" % [str(ar.name), str(ar.skill_key), str(ar.skill_name)]
-		skill_label.add_theme_color_override("font_color", Color("ffd86b"))
-		skill_bar_fill.color = Color("ffd15c")
+		skill_label.text = "%s %s · [%s] %s · 就绪！" % [ic, str(ar.name), str(ar.skill_key), str(ar.skill_name)]
+		skill_label.add_theme_color_override("font_color", acc.lightened(0.18))
+		skill_bar_fill.color = acc
 		if st is StyleBoxFlat:
-			st.border_color = Color("ffd15c")
+			st.border_color = acc
+			st.set_border_width_all(2)
+	elif buff_tag != "":
+		skill_label.text = "%s · 增益中（冷却 %.1fs）" % [buff_tag, cd_left]
+		skill_label.add_theme_color_override("font_color", acc.lightened(0.28))
+		skill_bar_fill.color = acc.lightened(0.15)
+		if st is StyleBoxFlat:
+			st.border_color = acc
 			st.set_border_width_all(2)
 	else:
 		skill_label.text = "⏳ %s · [%s] %s · 冷却 %.1fs" % [str(ar.name), str(ar.skill_key), str(ar.skill_name), cd_left]
@@ -3554,6 +3697,13 @@ func _crate_progress(tier: int) -> String:
 func _update_guide():
 	if player.position.distance_to(active_layout.SPAWN) > 1.2:
 		tutorial_moved = true
+	var v_hint := "[V]天生神力震地"
+	if is_instance_valid(rangers):
+		var cur_r: String = str(rangers.active_ranger_id())
+		if cur_r == "qinghe":
+			v_hint = "[V]青囊脉冲急救"
+		elif cur_r == "zhuying":
+			v_hint = "[V]竹影轻身潜行"
 	if rules.prologue_mode and is_instance_valid(prologue) and prologue.active:
 		guide_label.text = "[J] 打开任务记录与英文线索  ·  [X] 听读音  ·  [Esc] 舒适设置"
 	elif rules.can_extract():
@@ -3561,15 +3711,15 @@ func _update_guide():
 	elif combat.in_field() and combat.zone == 2 and is_instance_valid(combat.boss_unit) and not combat.boss_unit.defeated:
 		guide_label.text = "首领战：破词盾露核心，[G]烟雾可致盲躲红圈"
 	elif combat.in_field() and combat.zone >= 0:
-		guide_label.text = "正确词兵：爆头1枪秒 / 词盾2枪灭 · [V]天生神力震倒周围词兵"
+		guide_label.text = "正确词兵：爆头1枪秒 / 词盾2枪灭 · %s" % v_hint
 	elif combat.in_field():
 		var m_line: String = mandel_event.status_hud_line() if is_instance_valid(mandel_event) else ""
 		var b_str: String = rangers.bounty_hud_line() if is_instance_valid(rangers) else ""
 		var n_zones: int = active_layout.COMBAT_ZONES.size()
 		if m_line != "":
-			guide_label.text = "%s · [V]天生神力震地 · 靠近%d处敌营开战" % [m_line, n_zones]
+			guide_label.text = "%s · %s · 靠近%d处敌营开战" % [m_line, v_hint, n_zones]
 		else:
-			guide_label.text = ("%s · [V]天生神力震地 · 靠近%d处敌营开战" % [b_str, n_zones]) if b_str != "" else ("靠近%d处敌营触发波次仇恨 · [V]天生神力震地 · 护盾靠[H/T]恢复" % n_zones)
+			guide_label.text = ("%s · %s · 靠近%d处敌营开战" % [b_str, v_hint, n_zones]) if b_str != "" else ("靠近%d处敌营触发波次仇恨 · %s · 护盾靠[H/T]恢复" % [n_zones, v_hint])
 	elif not tutorial_moved and active_station < 0:
 		guide_label.text = "按 [F] 开启身旁营地终端，或沿山路探索"
 	else:
@@ -3593,14 +3743,16 @@ func _update_combat_hud():
 			threat_label.text = "⚠ 敌方火力锁定 ×%d" % threats
 		else:
 			threat_banner.hide()
+		var buff_tag_hud: String = (" " + rangers.active_buff_hud_tag()) if (is_instance_valid(rangers) and rangers.active_buff_hud_tag() != "") else ""
 		var alert_icon := (" 🔥×%.1f" % combat.damage_multiplier()) if combat.rage_hunt_left > 0.0 else (" ☁烟隐" if combat.player_in_smoke() else (" ⚠%d" % threats if threats > 0 else ""))
-		combat_label.text = "🛡%d  ♥%d  ·  %s%s" % [roundi(combat.shield), combat.health, view_tag, alert_icon]
+		combat_label.text = "🛡%d  ♥%d  ·  %s%s%s" % [roundi(combat.shield), combat.health, view_tag, buff_tag_hud, alert_icon]
 	else:
 		threat_banner.hide()
 		shield_bar_fill.size.x = 214.0
 		hp_bar_fill.size.x = 214.0
 		hp_bar_fill.color = Color("6ae3a8")
-		combat_label.text = "🛡MAX  ♥100  ·  %s" % view_tag
+		var buff_tag_p: String = (" " + rangers.active_buff_hud_tag()) if (is_instance_valid(rangers) and rangers.active_buff_hud_tag() != "") else ""
+		combat_label.text = "🛡MAX  ♥100  ·  %s%s" % [view_tag, buff_tag_p]
 
 func _extraction_blocker_text() -> String:
 	var missing := []

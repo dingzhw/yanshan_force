@@ -35,6 +35,7 @@ const DEFAULT_SETTINGS = {
 	"auto_speak_on_switch": true,
 	"reduce_screen_shake": false,
 	"unlock_ahsarah_preview": false,
+	"unlock_rangers_preview": false,
 	"default_third_person": false,
 	"last_nav_tab": "",
 	"sfx_volume": 1.0,
@@ -47,6 +48,10 @@ const DEFAULT_LORE_STATS = {
 	"shaoyu_runs": 0,
 	"shaoyu_extractions": 0,
 	"shaoyu_skill_uses": 0,
+	"qinghe_runs": 0,
+	"qinghe_skill_uses": 0,
+	"zhuying_runs": 0,
+	"zhuying_skill_uses": 0,
 	"yanshan_runs": 0,
 	"ahsarah_runs": 0,
 	"camps_cleared_yanshan": 0,
@@ -331,7 +336,7 @@ const ITEMS = {
 	"display_expand": {"cost": 1200, "slot": "camp", "title": "双层博古展台 · 营地3D展台4→8槽"},
 	"safebox_upgrade": {"cost": 1800, "slot": "safebox", "title": "玄铁安全箱扩容 · 加密安全箱2→3格"},
 	"gilded_skin": {"cost": 2400, "slot": "skin", "title": "赤金青绿尊享枪 · 鎏金翡翠大师枪身"},
-	"ranger_mastery": {"cost": 3200, "slot": "ranger", "title": "游侠宗师秘录 · 少羽[V]冷却30s→22s"},
+	"ranger_mastery": {"cost": 3200, "slot": "ranger", "title": "游侠宗师秘录 · 全游侠[V]技能冷却 -8s"},
 	"honor_trophy": {"cost": 5000, "slot": "trophy", "title": "烟山荣誉金杯 · 资深探险家收藏(可复购)"}
 }
 
@@ -378,7 +383,7 @@ var loot_rng := RandomNumberGenerator.new()
 static func default_profile_dict() -> Dictionary:
 	return {
 		"schema_version": PROFILE_SCHEMA_VERSION,
-		"saved_by_version": "0.9.9.7",
+		"saved_by_version": "0.10.0_dev1",
 		"coins": 0,
 		"xp": 0,
 		"points": 0,
@@ -580,6 +585,21 @@ func unlock_blueprint(id: String) -> bool:
 		profile["equipped"][slot] = id
 	return true
 
+func is_ranger_playable(ranger_id: String) -> bool:
+	ensure_ranger_profile()
+	if ranger_id == "shaoyu":
+		return true
+	if ranger_id not in ["qinghe", "zhuying"]:
+		return false
+	if bool(setting("unlock_rangers_preview", false)):
+		return true
+	var rep := int(profile.get("reputation", 0))
+	if ranger_id == "qinghe" and rep >= 600:
+		return true
+	if ranger_id == "zhuying" and rep >= 900:
+		return true
+	return ranger_id in profile.unlocked_rangers
+
 func ensure_ranger_profile():
 	if not profile.has("reputation"):
 		profile["reputation"] = 0
@@ -591,8 +611,15 @@ func ensure_ranger_profile():
 		profile["unlocked_rangers"] = ["shaoyu"]
 	if not ("shaoyu" in profile.unlocked_rangers):
 		profile.unlocked_rangers.insert(0, "shaoyu")
+	var rep_now := int(profile["reputation"])
+	if rep_now >= 600 and not ("qinghe" in profile.unlocked_rangers):
+		profile.unlocked_rangers.append("qinghe")
+	if rep_now >= 900 and not ("zhuying" in profile.unlocked_rangers):
+		profile.unlocked_rangers.append("zhuying")
 	var ar := str(profile.get("active_ranger", "shaoyu"))
-	if ar == "" or not (ar in profile.unlocked_rangers):
+	var preview_all: bool = bool(ensure_settings().get("unlock_rangers_preview", false))
+	var ar_ok: bool = (ar == "shaoyu") or (ar in ["qinghe", "zhuying"] and (preview_all or (ar in profile.unlocked_rangers)))
+	if not ar_ok:
 		profile["active_ranger"] = "shaoyu"
 	if not profile.has("character_cards") or not (profile.character_cards is Array):
 		profile["character_cards"] = ["shaoyu"]

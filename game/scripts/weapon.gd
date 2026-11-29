@@ -663,6 +663,61 @@ func trigger_ground_slam():
 	charm_vel.y += 14.0
 	charm_vel.x += 4.5
 
+func refresh_ranger_sleeves():
+	if not is_instance_valid(arms_mesh) or arms_mesh.mesh == null:
+		return
+	var rid := "shaoyu"
+	if is_instance_valid(game) and is_instance_valid(game.rangers):
+		rid = game.rangers.active_ranger_id()
+	var has_gilded: bool = is_instance_valid(game) and ("gilded_skin" in game.rules.profile.owned)
+	var has_skin: bool = has_gilded or (is_instance_valid(game) and ("forest_skin" in game.rules.profile.owned))
+	for surf_idx in arms_mesh.mesh.get_surface_count():
+		var base_mat: Material = arms_mesh.mesh.surface_get_material(surf_idx)
+		if base_mat is BaseMaterial3D:
+			var bm := base_mat as BaseMaterial3D
+			var mname: String = bm.resource_name
+			if mname.begins_with("Mat_Sleeve"):
+				var dup := bm.duplicate() as BaseMaterial3D
+				if rid == "qinghe":
+					dup.albedo_texture = null
+					dup.albedo_color = Color("d8ede4")
+					dup.roughness = 0.74
+				elif rid == "zhuying":
+					dup.albedo_texture = null
+					dup.albedo_color = Color("242e33")
+					dup.roughness = 0.68
+				else:
+					if has_skin and ResourceLoader.exists("res://assets/slice/arm_sleeve_forest.jpg"):
+						dup.albedo_texture = load("res://assets/slice/arm_sleeve_forest.jpg")
+						dup.albedo_color = Color(1.0, 1.0, 1.0)
+					elif ResourceLoader.exists("res://assets/slice/arm_sleeve_shaoyu.jpg"):
+						dup.albedo_texture = load("res://assets/slice/arm_sleeve_shaoyu.jpg")
+						dup.albedo_color = Color(1.0, 1.0, 1.0)
+					else:
+						dup.albedo_color = Color("468490")
+					dup.roughness = 0.78
+				arms_mesh.set_surface_override_material(surf_idx, dup)
+			elif mname.begins_with("Mat_Cuff"):
+				var dup := bm.duplicate() as BaseMaterial3D
+				if rid == "qinghe":
+					dup.albedo_color = Color("287d5b")
+				elif rid == "zhuying":
+					dup.albedo_color = Color("20a49e")
+				else:
+					dup.albedo_color = Color("2d343d")
+				dup.roughness = 0.66
+				arms_mesh.set_surface_override_material(surf_idx, dup)
+			elif mname.begins_with("Mat_Glove"):
+				var dup := bm.duplicate() as BaseMaterial3D
+				if rid == "qinghe":
+					dup.albedo_color = Color("34423f")
+				elif rid == "zhuying":
+					dup.albedo_color = Color("1a2026")
+				else:
+					dup.albedo_color = Color("282e36")
+				dup.roughness = 0.72
+				arms_mesh.set_surface_override_material(surf_idx, dup)
+
 func _setup_skinned_arms(has_skin: bool):
 	var path := "res://assets/slice/fp_arms.glb"
 	if not game.scene_cache.has(path):
@@ -688,35 +743,7 @@ func _setup_skinned_arms(has_skin: bool):
 		if arms_mesh == null:
 			arms_mesh = mi
 
-	# v0.9.9.3: Unify 1P viewmodel arms visually with 3P Shaoyu v2 (bamboo-teal tactical sleeve + slate-charcoal bracer cuff + matte fingerless gloves!)
-	if is_instance_valid(arms_mesh) and arms_mesh.mesh != null:
-		for surf_idx in arms_mesh.mesh.get_surface_count():
-			var base_mat: Material = arms_mesh.mesh.surface_get_material(surf_idx)
-			if base_mat is BaseMaterial3D:
-				var bm := base_mat as BaseMaterial3D
-				var mname: String = bm.resource_name
-				if mname.begins_with("Mat_Sleeve"):
-					var dup := bm.duplicate() as BaseMaterial3D
-					if has_skin and ResourceLoader.exists("res://assets/slice/arm_sleeve_forest.jpg"):
-						dup.albedo_texture = load("res://assets/slice/arm_sleeve_forest.jpg")
-						dup.albedo_color = Color(1.0, 1.0, 1.0)
-					elif ResourceLoader.exists("res://assets/slice/arm_sleeve_shaoyu.jpg"):
-						dup.albedo_texture = load("res://assets/slice/arm_sleeve_shaoyu.jpg")
-						dup.albedo_color = Color(1.0, 1.0, 1.0)
-					else:
-						dup.albedo_color = Color("468490")
-					dup.roughness = 0.78
-					arms_mesh.set_surface_override_material(surf_idx, dup)
-				elif mname.begins_with("Mat_Cuff"):
-					var dup := bm.duplicate() as BaseMaterial3D
-					dup.albedo_color = Color("2d343d")
-					dup.roughness = 0.68
-					arms_mesh.set_surface_override_material(surf_idx, dup)
-				elif mname.begins_with("Mat_Glove"):
-					var dup := bm.duplicate() as BaseMaterial3D
-					dup.albedo_color = Color("282e36")
-					dup.roughness = 0.72
-					arms_mesh.set_surface_override_material(surf_idx, dup)
+	refresh_ranger_sleeves()
 
 	pose_cache.clear()
 	var anim_players = arms_root.find_children("*", "AnimationPlayer", true, false)

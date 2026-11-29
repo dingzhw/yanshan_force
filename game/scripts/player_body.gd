@@ -8,6 +8,11 @@ extends Node3D
 ## - BoneAttachment3D (Weapon_R / Weapon_Back) syncing live YS-04 skins/attachments & back-holstering on Knife / [V] Slam
 ## - In 1P: hides head, gear, upper torso, scarf & backpack while keeping real skinned lower legs & boots visible!
 
+const HERO_GLBS := {
+	"shaoyu": "res://assets/slice/player_shaoyu.glb",
+	"qinghe": "res://assets/slice/player_qinghe.glb",
+	"zhuying": "res://assets/slice/player_zhuying.glb",
+}
 const HERO_GLB := "res://assets/slice/player_shaoyu.glb"
 const RIFLE_GLB := "res://assets/slice/rifle.glb"
 const KNIFE_GLB := "res://assets/slice/tactical_knife.glb"
@@ -104,6 +109,7 @@ var world_knife_root: Node3D
 var world_muzzle_flash: MeshInstance3D
 
 var is_first_person: bool = true
+var loaded_ranger_id: String = ""
 var cur_weapon_slot: int = -1
 var cur_rifle_holstered: bool = false
 var flash_left: float = 0.0
@@ -122,9 +128,51 @@ var breath_clock: float = 0.0
 
 func setup(owner_game):
 	game = owner_game
-	_build_hero()
-	refresh_weapon_visuals()
+	var rid := "shaoyu"
+	if is_instance_valid(game) and is_instance_valid(game.rangers):
+		rid = game.rangers.active_ranger_id()
+	set_ranger(rid)
 	set_first_person(true)
+
+
+func set_ranger(ranger_id: String):
+	var rid: String = ranger_id if HERO_GLBS.has(ranger_id) else "shaoyu"
+	if rid == loaded_ranger_id and is_instance_valid(hero_root):
+		return
+	loaded_ranger_id = rid
+	_teardown_hero()
+	_build_hero(rid)
+	refresh_weapon_visuals()
+	_apply_visibility()
+
+
+func _teardown_hero():
+	if is_instance_valid(hero_root):
+		remove_child(hero_root)
+		hero_root.queue_free()
+	hero_root = null
+	skeleton = null
+	anim_player = null
+	anim_tree = null
+	aim_spine_mod = null
+	left_arm_ik = null
+	scarf_spring = null
+	weapon_r_attach = null
+	weapon_back_attach = null
+	foregrip_ik_target = null
+	left_elbow_pole = null
+	world_rifle_root = null
+	world_knife_root = null
+	world_muzzle_flash = null
+	hips_pivot = null
+	head_pivot = null
+	leg_l_pivot = null
+	upper_meshes.clear()
+	lower_meshes.clear()
+	cur_weapon_slot = -1
+	cur_rifle_holstered = false
+	cur_lower_state = ""
+	cur_upper_state = ""
 
 
 func _resolve_anim(candidates: Array[String]) -> String:
@@ -137,11 +185,20 @@ func _resolve_anim(candidates: Array[String]) -> String:
 	return lst[0] if not lst.is_empty() else ""
 
 
-func _build_hero():
-	if not ResourceLoader.exists(HERO_GLB):
-		push_warning("player_shaoyu.glb missing!")
+func _build_hero(ranger_id: String = "shaoyu"):
+	var glb_path: String = str(HERO_GLBS.get(ranger_id, HERO_GLB))
+	if not ResourceLoader.exists(glb_path):
+		glb_path = HERO_GLB
+	if not ResourceLoader.exists(glb_path):
+		push_warning("Hero GLB missing: " + glb_path)
 		return
-	var packed = load(HERO_GLB)
+	var packed = null
+	if is_instance_valid(game) and game.scene_cache.has(glb_path):
+		packed = game.scene_cache[glb_path]
+	else:
+		packed = load(glb_path)
+		if is_instance_valid(game) and packed != null:
+			game.scene_cache[glb_path] = packed
 	if packed == null or not (packed is PackedScene):
 		return
 	hero_root = packed.instantiate()

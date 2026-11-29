@@ -1850,7 +1850,19 @@ func _camp():
 	if ResourceLoader.exists("res://assets/slice/crate.glb"):
 		game._model(self, "res://assets/slice/crate.glb", Vector3(8.5, 0, 22.8), 0.56, 0.16, "convex")
 		game._model(self, "res://assets/slice/crate.glb", Vector3(8.5, 0.55, 22.8), 0.42, -0.12, "convex")
-	TacticalProps.build_armory_workbench(self, game, Vector3(11.6, 0, 16.0), 1.02)
+	var camp_wb := TacticalProps.build_armory_workbench(self, game, Vector3(11.6, 0, 16.0), 1.02)
+	var v010_props := "res://assets/slice/v010_yanshan_props.glb"
+	var wb_knife_mesh := _extract_mesh(v010_props, "blade_fish_knife")
+	if wb_knife_mesh != null and is_instance_valid(camp_wb):
+		var wb_knife := MeshInstance3D.new()
+		wb_knife.name = "CampFieldBladeProp"
+		wb_knife.mesh = wb_knife_mesh
+		wb_knife.position = Vector3(0.06, 0.916, -0.04)
+		wb_knife.rotation = Vector3(PI * 0.5, 0.42, 0.0)
+		wb_knife.scale = Vector3.ONE * 1.60
+		wb_knife.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		wb_knife.visibility_range_end = 42.0
+		camp_wb.add_child(wb_knife)
 	var low_rock_path = "res://assets/slice/rock_2.glb" if ResourceLoader.exists("res://assets/slice/rock_2.glb") else "res://assets/nature/rock_largeA.glb"
 	var low_rock_node = game._model(self, low_rock_path, Vector3(-6.0, 0, 19.5), 0.55, 0, "convex")
 	low_rock_node.set_meta("kind", "low_rock")
@@ -2718,14 +2730,59 @@ func _build_v086_scenery():
 		Vector2(-10.5, -138.0), Vector2(10.5, -138.0),
 		Vector2(24.0, -155.0), Vector2(-28.0, -156.0)
 	]
-	var lantern_mesh := _extract_mesh(arch_glb, "stone_lantern")
+	var v010_props := "res://assets/slice/v010_yanshan_props.glb"
+	var lantern_mesh := _extract_mesh(v010_props, "lantern_stone_tall")
+	var lantern_scale := 1.22 if lantern_mesh != null else 1.0
+	if lantern_mesh == null:
+		lantern_mesh = _extract_mesh(arch_glb, "stone_lantern")
 	var lantern_tx: Array = []
 	for i in lantern_coords.size():
 		var lp: Vector2 = lantern_coords[i]
 		var ly := float(game.terrain_height(lp.x, lp.y)) - 0.04
-		lantern_tx.append(Transform3D(Basis(Vector3.UP, float(i) * 0.65), Vector3(lp.x, ly, lp.y)))
-		_add_scenery_collider_cylinder(Vector3(lp.x, ly + 1.05, lp.y), 0.38, 2.10)
+		lantern_tx.append(Transform3D(Basis(Vector3.UP, float(i) * 0.65).scaled(Vector3.ONE * lantern_scale), Vector3(lp.x, ly, lp.y)))
+		_add_scenery_collider_cylinder(Vector3(lp.x, ly + 0.95, lp.y), 0.34, 1.90)
 	_batch_direct(lantern_mesh, lantern_tx, false, "JiangnanStoneLanterns", 92.0)
+
+	# 2B) v0.10.0 Jiangnan Wooden Overhanging Lantern Posts ("樟木挑檐路灯") at Base Camp, Bridges, Pavilions & Cave Gate
+	var wood_post_mesh := _extract_mesh(v010_props, "lantern_wood_post")
+	if wood_post_mesh != null:
+		var wood_post_specs := [
+			[Vector2(-4.8, 15.8), 1.45],
+			[Vector2(7.6, 13.8), -1.55],
+			[Vector2(18.5, -24.5), 0.25],
+			[Vector2(33.5, -24.5), -0.25],
+			[Vector2(47.4, 20.6), 0.72],
+			[Vector2(44.2, -26.5), 1.55],
+			[Vector2(-68.5, -72.0), -1.55],
+			[Vector2(-69.2, -91.2), -1.60],
+		]
+		var wood_post_tx: Array = []
+		for wp in wood_post_specs:
+			var wpos: Vector2 = wp[0]
+			var wyaw: float = float(wp[1])
+			var wy := float(game.terrain_height(wpos.x, wpos.y)) - 0.04
+			wood_post_tx.append(Transform3D(Basis(Vector3.UP, wyaw).scaled(Vector3.ONE * 1.05), Vector3(wpos.x, wy, wpos.y)))
+			_add_scenery_collider_cylinder(Vector3(wpos.x, wy + 1.15, wpos.y), 0.24, 2.30)
+		_batch_direct(wood_post_mesh, wood_post_tx, false, "JiangnanWoodLanternPosts", 96.0)
+
+	# 2C) v0.10.0 Low Mossy Garden Lanterns ("庭院石灯") framing Base Camp, Wangdao Overlook, Shrine & Bamboo Gate
+	var low_lantern_mesh := _extract_mesh(v010_props, "lantern_garden_low")
+	if low_lantern_mesh != null:
+		var low_lantern_coords := [
+			Vector2(-3.8, 10.6),
+			Vector2(5.2, 19.6),
+			Vector2(51.4, 29.8),
+			Vector2(61.2, 29.4),
+			Vector2(18.8, -14.2),
+			Vector2(-75.2, -72.0),
+		]
+		var low_lantern_tx: Array = []
+		for li in low_lantern_coords.size():
+			var llp: Vector2 = low_lantern_coords[li]
+			var lly := float(game.terrain_height(llp.x, llp.y)) - 0.03
+			low_lantern_tx.append(Transform3D(Basis(Vector3.UP, float(li) * 0.78).scaled(Vector3.ONE * 1.05), Vector3(llp.x, lly, llp.y)))
+			_add_scenery_collider_cylinder(Vector3(llp.x, lly + 0.38, llp.y), 0.34, 0.76)
+		_batch_direct(low_lantern_mesh, low_lantern_tx, false, "JiangnanGardenLanterns", 78.0)
 
 	# 3) Lush Terraced Jiangnan Tea-Bush Hedges ("梯田茶垄" — v0.9.7 leafy multi-stem botanical hedges + SOLID collision!)
 	var tea_mesh := _extract_mesh(arch_glb, "tea_terraced_hedge")
@@ -3519,7 +3576,9 @@ func _flora_meadows():
 	var yel_f := _extract_mesh("res://assets/nature/flower_yellowA.glb")
 	var pur_f := _extract_mesh("res://assets/nature/flower_purpleA.glb")
 	var mush_f := _extract_mesh("res://assets/nature/mushroom_redGroup.glb")
-	var orchid_f := _extract_mesh("res://assets/slice/v055_eco_assets.glb", "flora_glow_orchid")
+	var orchid_f := _extract_mesh("res://assets/slice/v010_yanshan_props.glb", "flora_angraecum_orchid")
+	if orchid_f == null:
+		orchid_f = _extract_mesh("res://assets/slice/v055_eco_assets.glb", "flora_glow_orchid")
 	var fern_f := _extract_mesh("res://assets/slice/v055_eco_assets.glb", "flora_berry_fern")
 
 	var grass_tx: Array = []
@@ -3670,7 +3729,7 @@ func _flora_meadows():
 	_batch_direct(yel_f, yel_tx, false, "", 56.0)
 	_batch_direct(pur_f, pur_tx, false, "", 56.0)
 	_batch_direct(mush_f, mush_tx, false, "", 52.0)
-	_batch_direct(orchid_f, orchid_tx, false, "", 68.0)
+	_batch_direct(orchid_f, orchid_tx, false, "YanshanAngraecumOrchids", 68.0)
 	_batch_direct(fern_f, fern_tx, false, "", 68.0)
 
 func _fence_post_profile(px: float, pz: float) -> Vector2:

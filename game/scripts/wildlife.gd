@@ -610,6 +610,22 @@ func _spawn_flora_spots():
 
 func _place_flora_visual(parent: Node3D, kind: String) -> Node3D:
 	if kind == "orchid":
+		var v10_path := "res://assets/slice/v010_yanshan_props.glb"
+		if ResourceLoader.exists(v10_path):
+			if not game.scene_cache.has(v10_path):
+				game.scene_cache[v10_path] = load(v10_path)
+			var packed_v10 = game.scene_cache.get(v10_path)
+			if packed_v10 is PackedScene:
+				var root_v10: Node = packed_v10.instantiate()
+				var orch := root_v10.find_child("flora_angraecum_orchid", true, false)
+				if orch != null:
+					var dup := orch.duplicate() as Node3D
+					root_v10.free()
+					dup.position = Vector3.ZERO
+					dup.scale = Vector3.ONE * 1.18
+					parent.add_child(dup)
+					return dup
+				root_v10.free()
 		var o := _instantiate_eco_mesh("flora_glow_orchid")
 		if o != null:
 			o.scale = Vector3.ONE * 1.15
@@ -1930,9 +1946,11 @@ func interact_flora(node: Node3D) -> bool:
 		return true
 	collected_flora[fid] = true
 	game.rules.score += 5
-	var heal_amt := int(node.get_meta("heal", 7))
+	var h_mult: float = game.rangers.heal_bonus_multiplier() if is_instance_valid(game.rangers) else 1.0
+	var heal_amt := roundi(float(node.get_meta("heal", 7)) * h_mult)
+	var shield_amt := roundi(6.0 * h_mult)
 	if is_instance_valid(game.combat) and game.combat.in_field():
-		game.combat.heal(heal_amt, 6)
+		game.combat.heal(heal_amt, shield_amt)
 	game.play_sfx("flora_collect", -10)
 	var lbl: Label3D = node.get_meta("label_node")
 	lbl.text = "✓ %s · %s" % [en, zh]
@@ -1942,7 +1960,8 @@ func interact_flora(node: Node3D) -> bool:
 	node.set_meta("tag_shown_once", true)
 	var ring: MeshInstance3D = node.get_meta("ring_node")
 	ring.visible = false
-	game._notice("🌿 辨识奇植【%s · %s】(+5分 +%d生命 +6护盾) · %s" % [en, zh, heal_amt, sentence], Color("8ff5b5"))
+	var bonus_tag := "【本草通识】" if h_mult > 1.05 else ""
+	game._notice("🌿 辨识奇植%s【%s · %s】(+5分 +%d生命 +%d护盾) · %s" % [bonus_tag, en, zh, heal_amt, shield_amt, sentence], Color("8ff5b5"))
 	return true
 
 func eco_discoveries_total() -> int:

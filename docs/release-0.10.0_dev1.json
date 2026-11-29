@@ -1,0 +1,26 @@
+{
+  "version": "0.10.0_dev1",
+  "engine": "Godot 4.7.2.stable",
+  "export_preset": "Windows Desktop",
+  "git_base": "5331149",
+  "working_tree_dirty_entries": 34,
+  "game_tree_sha256": "ca4b59b7af7cbcc7f98488b803ea5928c4d3f4073969064d96eda876ba39e3e9",
+  "clean_whitelist_stage": true,
+  "files": [
+    {
+      "path": "playtest\\windows-v0.10.0_dev1\\YanshanBase.exe",
+      "bytes": 109268480,
+      "sha256": "d34d36f3be1a6c49c56525ae86469b92e4f417ddf0b43cf00dd80c385c4b0562"
+    },
+    {
+      "path": "playtest\\windows-v0.10.0_dev1\\YanshanBase.pck",
+      "bytes": 222717368,
+      "sha256": "56b02c553ebd56f7dab5b32511f2468808becd79a11d4aa41406304b7a47e33c"
+    },
+    {
+      "path": "playtest\\烟山基地试玩_v0.10.0_dev1_Windows.zip",
+      "bytes": 258230761,
+      "sha256": "6b21ff3825f065522fe8d0f0c12090b08bdcf2a8e1a0bf51f59da26ba7a20e8b"
+    }
+  ]
+}

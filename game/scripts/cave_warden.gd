@@ -1516,16 +1516,21 @@ func update(delta: float):
 	var stance: int = game.player.stance
 	var in_smoke: bool = (smoke_blind_left > 0.0) or (is_instance_valid(game.combat) and game.combat.player_in_smoke())
 	var flat_dist_p := Vector2(ppos.x - root_node.position.x, ppos.z - root_node.position.z).length()
-	var eff_prox_r: float = SMOKE_PROXIMITY_RADIUS if in_smoke else PROXIMITY_SENSE_RADIUS
+	var ranger_silent: bool = is_instance_valid(game.rangers) and game.rangers.is_stealth_silent()
+	var ranger_noise_mult: float = game.rangers.noise_multiplier() if is_instance_valid(game.rangers) else 1.0
+	var base_prox_r: float = SMOKE_PROXIMITY_RADIUS if in_smoke else PROXIMITY_SENSE_RADIUS
+	var eff_prox_r: float = game.rangers.warden_proximity_override(base_prox_r) if is_instance_valid(game.rangers) else base_prox_r
 	var player_in_proximity: bool = (
 		player_in_cave
 		and flat_dist_p <= eff_prox_r
 		and absf(ppos.y - root_node.position.y) < 3.4
 	)
+	var eff_hear_r: float = HEAR_RADIUS * (0.72 if ranger_noise_mult < 0.8 else 1.0)
 	var player_is_noisy: bool = (
 		player_in_cave
-		and dist_p <= HEAR_RADIUS
+		and dist_p <= eff_hear_r
 		and not in_smoke
+		and not ranger_silent
 		and stance == game.player.STANCE_STAND
 		and hspeed > 0.35
 	)
@@ -1574,8 +1579,9 @@ func update(delta: float):
 			game._notice("👁 闯入循声守卫近身气息感知圈（%.0fm）！蹲伏/匍匐也会被察觉——速退至 %.0fm 外，或投 [G] 烟雾 / 射岩壁诱敌！" % [PROXIMITY_SENSE_RADIUS, PROXIMITY_SENSE_RADIUS], Color("ff8a48"))
 	elif player_is_noisy:
 		stealth_quiet_timer = 0.0
-		var rate := 36.0 if hspeed > 5.0 else 18.0
-		register_noise(ppos, rate * delta, false)
+		var rate := (36.0 if hspeed > 5.0 else 18.0) * ranger_noise_mult
+		if rate > 0.05:
+			register_noise(ppos, rate * delta, false)
 	elif camping_shot:
 		# Anti-crouch-snipe lock: crouching in place at the exact firing spot NEVER ticks down stealth disengage!
 		stealth_quiet_timer = 0.0

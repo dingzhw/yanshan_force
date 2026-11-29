@@ -36,7 +36,7 @@ const RANGERS := {
 		"skill_cooldown": 28.0,
 		"skill_radius": 45.0,
 		"skill_duration": 6.0,
-		"skill_desc": "【v0.9.0 预告】短时高亮远处营地与弱点词盾，显著提升远距狙词稳瞄能力。",
+		"skill_desc": "【后续版本开放】短时高亮远处营地与弱点词盾，显著提升远距狙词稳瞄能力。",
 		"passive_desc": "山风耳目：擅长远距开镜侦察与听音索敌。",
 		"reputation_req": 300,
 		"available": false,
@@ -50,12 +50,12 @@ const RANGERS := {
 		"skill_name": "青囊脉冲",
 		"skill_key": "V",
 		"skill_cooldown": 35.0,
-		"skill_radius": 6.0,
-		"skill_duration": 5.0,
-		"skill_desc": "【v0.9.0 预告】瞬发战术护盾急救波，瞬间回复生命护盾并加速换弹。",
-		"passive_desc": "本草通识：采摘奇植与使用医疗包享有额外增益。",
+		"skill_radius": 6.5,
+		"skill_duration": 6.0,
+		"skill_desc": "按 [V] 瞬发纳米急救青囊脉冲：回复 +40 生命与 +35 护盾、立刻装满当前弹匣，并获得 6 秒快速换弹增益（1.75×），冷却 35 秒。",
+		"passive_desc": "本草通识：采摘山野奇植与使用应急医疗包享有 +35% 额外生命与护盾回复。",
 		"reputation_req": 600,
-		"available": false,
+		"available": true,
 		"accent": Color("6be39b"),
 	},
 	"zhuying": {
@@ -67,12 +67,12 @@ const RANGERS := {
 		"skill_key": "V",
 		"skill_cooldown": 32.0,
 		"skill_radius": 0.0,
-		"skill_duration": 5.0,
-		"skill_desc": "【v0.9.0 预告】短时步履无声且提升移速，专为深入烟霞古洞潜行避开循音石卫而设。",
-		"passive_desc": "林下潜踪：大幅降低行走与开镜发出的声纹噪声。",
+		"skill_duration": 5.5,
+		"skill_desc": "按 [V] 踏入幽青轻身潜行 5.5 秒：移速提升 +28%、步履完全无声，并将烟霞古洞循音石卫近身感知圈压制至 2.2m，冷却 32 秒。",
+		"passive_desc": "林下潜踪：常态脚步与开镜声纹噪声降低 55%，古洞循音石卫近身感应距离缩至 4.6m。",
 		"reputation_req": 900,
-		"available": false,
-		"accent": Color("cf82ff"),
+		"available": true,
+		"accent": Color("38e8df"),
 	},
 }
 
@@ -148,24 +148,35 @@ const CHARACTER_CARDS := [
 	{
 		"id": "tingfeng",
 		"name": "林听风 · 听风斥候",
-		"role": "后续可招募游侠（v0.9.0 预告）",
+		"role": "后续可招募游侠（后续版本开放）",
 		"faction": "烟山游侠小队",
 		"icon": "🦅",
 		"color": Color("5ce8ff"),
-		"bio": "常年在东岭望稻亭观风测候的青年斥候，双耳极灵，能凭百米外林间风声分辨敌营方位。待烟山名望达到 300 后将在 v0.9.0 开放招募切角。",
-		"tactical": "预告 [V] 技能「听风鹰眼」：短时高亮远处营地与词兵弱点，强化远距开镜狙词手感。",
-		"unlock_hint": "累计「烟山名望」达 300 预告解锁（v0.9.0 开放出战）",
+		"bio": "常年在东岭望稻亭观风测候的青年斥候，双耳极灵，能凭百米外林间风声分辨敌营方位。烟山名望达到 300 即可解锁人物小传，出战模型将在后续版本开放。",
+		"tactical": "预告 [V] 技能「听风鹰眼」：短时高亮远处营地与词兵弱点，强化远距开镜狙词手感（暂未开放出战）。",
+		"unlock_hint": "累计「烟山名望」达 300 解锁档案（后续版本开放出战）",
 	},
 	{
 		"id": "qinghe",
 		"name": "苏青禾 · 悬壶游侠",
-		"role": "后续可招募游侠（v0.9.0 预告）",
+		"role": "可切换出战游侠 · 战地急救与疾装支援",
 		"faction": "烟山游侠小队",
 		"icon": "🌿",
 		"color": Color("6be39b"),
-		"bio": "出身江南草药世家的女游侠，熟识烟山八大奇植与山泉茶理，随身携带自制战术急救装置。待烟山名望达到 600 后将在 v0.10.0 开放招募切角。",
-		"tactical": "预告 [V] 技能「青囊脉冲」：瞬发护盾急救波，回复生命护盾并瞬间完成装填。",
-		"unlock_hint": "累计「烟山名望」达 600 预告解锁（v0.10.0 开放出战）",
+		"bio": "出身江南草药世家的青年女游侠，盘高发髻、系翠青发带、着米白战术短褂，熟识烟山八大奇植与山泉茶理，随身携带自制纳米青囊急救装置。累计烟山名望达 600（或开启试玩快捷开关）即可切换出战。",
+		"tactical": "专属 [V] 技能「青囊脉冲」：瞬回 +40 生命与 +35 护盾、立刻装满当前弹匣，并享 6 秒 1.75× 快速换弹（35s CD）；被动「本草通识」令医疗包与山野奇植回复 +35%。",
+		"unlock_hint": "累计「烟山名望」达 600 解锁出战与档案",
+	},
+	{
+		"id": "zhuying",
+		"name": "竹影 · 踏雾潜行",
+		"role": "可切换出战游侠 · 无声疾行与古洞克星",
+		"faction": "烟山游侠小队",
+		"icon": "🗡",
+		"color": Color("38e8df"),
+		"bio": "长驻烟霞古洞外竹海的轻装潜行游侠，银青高马尾配曜黑机能护肩与翠青纹饰战术服，步履轻盈如风过篁梢。累计烟山名望达 900（或开启试玩快捷开关）即可切换出战。",
+		"tactical": "专属 [V] 技能「竹影轻身」：5.5 秒完全无声 + 移速 +28% 并把古洞循音石卫近身感应圈压至 2.2m（32s CD）；被动「林下潜踪」常态降噪 55%、石卫近身感应缩至 4.6m。",
+		"unlock_hint": "累计「烟山名望」达 900 解锁出战与档案",
 	},
 	{
 		"id": "saeed_fiery_owl",
@@ -225,7 +236,11 @@ const BOUNTY_POOL := [
 var game
 var rng := RandomNumberGenerator.new()
 var skill_cooldown_left: float = 0.0
+var qinghe_reload_boost_left: float = 0.0
+var zhuying_stealth_left: float = 0.0
 var slam_uses_run: int = 0
+var qinghe_uses_run: int = 0
+var zhuying_uses_run: int = 0
 var knocked_down_run: int = 0
 var shockwaves: Array = []
 
@@ -241,6 +256,7 @@ var busy: bool = false
 var modal_overlay: Control
 var modal_title: Label
 var modal_ranger_body: Label
+var modal_ranger_buttons: Dictionary = {}
 var modal_bounty_body: Label
 var modal_reroll_btn: Button
 var modal_status: Label
@@ -360,26 +376,101 @@ func _build_modal_ui():
 	modal_title = game._text(modal_overlay, "🧭 陈向导 · 游侠小队与烟山名望委托", Vector2(224, 102), Vector2(680, 38), 25, Color("ffd15c"))
 	game._button(modal_overlay, "返回行动 [Esc]", Rect2(918, 102, 140, 38), close_npc_modal)
 
-	game._panel(modal_overlay, Rect2(224, 152, 832, 178), Color(0.06, 0.12, 0.14, 0.95), Color("8de8c0"))
-	modal_ranger_body = game._text(modal_overlay, "", Vector2(242, 164), Vector2(796, 156), 15, game.CREAM)
+	game._panel(modal_overlay, Rect2(224, 152, 832, 206), Color(0.06, 0.12, 0.14, 0.95), Color("8de8c0"))
+	modal_ranger_body = game._text(modal_overlay, "", Vector2(242, 162), Vector2(796, 134), 14, game.CREAM)
 	modal_ranger_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 
-	game._panel(modal_overlay, Rect2(224, 344, 832, 186), Color(0.09, 0.085, 0.045, 0.95), Color("ffd15c"))
-	modal_bounty_body = game._text(modal_overlay, "", Vector2(242, 356), Vector2(796, 122), 16, Color("fff0c8"))
+	modal_ranger_buttons.clear()
+	var switch_order := ["shaoyu", "qinghe", "zhuying", "tingfeng"]
+	for bi in switch_order.size():
+		var rid: String = switch_order[bi]
+		var btn: Button = game._button(modal_overlay, "", Rect2(242 + bi * 201, 304, 192, 42), func():
+			if select_ranger(rid, true):
+				_refresh_modal_text()
+		)
+		btn.add_theme_font_size_override("font_size", 12)
+		modal_ranger_buttons[rid] = btn
+
+	game._panel(modal_overlay, Rect2(224, 368, 832, 174), Color(0.09, 0.085, 0.045, 0.95), Color("ffd15c"))
+	modal_bounty_body = game._text(modal_overlay, "", Vector2(242, 378), Vector2(796, 110), 15, Color("fff0c8"))
 	modal_bounty_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 
-	modal_reroll_btn = game._button(modal_overlay, "更换本局委托（限 1 次）", Rect2(242, 480, 236, 36), _reroll_bounty)
-	modal_status = game._text(modal_overlay, "", Vector2(224, 544), Vector2(832, 74), 14, Color("9ec8b9"))
+	modal_reroll_btn = game._button(modal_overlay, "更换本局委托（限 1 次）", Rect2(242, 494, 236, 36), _reroll_bounty)
+	modal_status = game._text(modal_overlay, "", Vector2(224, 550), Vector2(832, 68), 14, Color("9ec8b9"))
 	modal_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	modal_overlay.hide()
 
 func active_ranger_id() -> String:
 	game.rules.ensure_ranger_profile()
 	var rid := str(game.rules.profile.get("active_ranger", "shaoyu"))
-	return rid if RANGERS.has(rid) else "shaoyu"
+	return rid if RANGERS.has(rid) and bool(RANGERS[rid].get("available", false)) else "shaoyu"
 
 func active_ranger() -> Dictionary:
 	return RANGERS[active_ranger_id()]
+
+func is_ranger_unlocked(rid: String) -> bool:
+	if not RANGERS.has(rid) or not bool(RANGERS[rid].get("available", false)):
+		return false
+	return game.rules.is_ranger_playable(rid)
+
+func select_ranger(rid: String, announce: bool = true) -> bool:
+	if not RANGERS.has(rid):
+		return false
+	var r: Dictionary = RANGERS[rid]
+	if not bool(r.get("available", false)):
+		if announce and is_instance_valid(game):
+			game._notice("🦅 %s 正在筹备中，将在后续版本开放出战！" % str(r.name), Color("9ec8d8"))
+		return false
+	if not is_ranger_unlocked(rid):
+		if announce and is_instance_valid(game):
+			game._notice("🔒 需烟山名望达到 %d 解锁【%s】（也可在 ⚙ 设置中开启游侠试玩快捷开关）" % [int(r.reputation_req), str(r.name)], Color("ffd27d"))
+		return false
+	game.rules.ensure_ranger_profile()
+	var changed: bool = str(game.rules.profile.get("active_ranger", "shaoyu")) != rid
+	game.rules.profile["active_ranger"] = rid
+	qinghe_reload_boost_left = 0.0
+	zhuying_stealth_left = 0.0
+	skill_cooldown_left = 0.0
+	if is_instance_valid(game):
+		if game.has_method("apply_active_ranger_visuals"):
+			game.apply_active_ranger_visuals()
+		if changed:
+			game._save()
+		if announce:
+			game.play_sfx("cipher_unlock", -12)
+			game._notice("✦ 已切换出战游侠：【%s · %s】 — [V] %s" % [str(r.name), str(r.title), str(r.skill_name)], r.accent)
+	return true
+
+func heal_bonus_multiplier() -> float:
+	return 1.35 if active_ranger_id() == "qinghe" else 1.0
+
+func reload_speed_multiplier() -> float:
+	return 1.75 if qinghe_reload_boost_left > 0.0 else 1.0
+
+func move_speed_multiplier() -> float:
+	return 1.28 if zhuying_stealth_left > 0.0 else 1.0
+
+func is_stealth_silent() -> bool:
+	return zhuying_stealth_left > 0.0
+
+func noise_multiplier() -> float:
+	if zhuying_stealth_left > 0.0:
+		return 0.0
+	return 0.45 if active_ranger_id() == "zhuying" else 1.0
+
+func warden_proximity_override(default_radius: float) -> float:
+	if zhuying_stealth_left > 0.0:
+		return minf(default_radius, 2.2)
+	if active_ranger_id() == "zhuying":
+		return minf(default_radius, 4.6)
+	return default_radius
+
+func active_buff_hud_tag() -> String:
+	if qinghe_reload_boost_left > 0.0:
+		return "🌿 疾装 %.1fs" % qinghe_reload_boost_left
+	if zhuying_stealth_left > 0.0:
+		return "🗡 无声疾行 %.1fs" % zhuying_stealth_left
+	return ""
 
 func reputation() -> int:
 	game.rules.ensure_ranger_profile()
@@ -436,7 +527,11 @@ func unlock_card(card_id: String, announce: bool = true) -> bool:
 
 func reset_for_run(is_combat: bool, is_prologue: bool):
 	skill_cooldown_left = 0.0
+	qinghe_reload_boost_left = 0.0
+	zhuying_stealth_left = 0.0
 	slam_uses_run = 0
+	qinghe_uses_run = 0
+	zhuying_uses_run = 0
 	knocked_down_run = 0
 	bounty_progress = 0
 	bounty_done = false
@@ -495,22 +590,38 @@ func close_npc_modal():
 
 func _refresh_modal_text():
 	var r: Dictionary = active_ranger()
+	var cur_id: String = active_ranger_id()
 	var rep_now := reputation()
-	var t_tag := "林听风（已解锁）" if rep_now >= 300 else "???（名望 300 解锁）"
-	var q_tag := "苏青禾（已解锁）" if rep_now >= 600 else "???（名望 600 解锁）"
-	var z_tag := "竹影（已解锁）" if rep_now >= 900 else "???（名望 900 解锁）"
 	modal_ranger_body.text = (
 		"当前出战游侠：【%s · %s】  |  烟山名望：%d（%s）  |  已完成委托：%d\n" +
-		"主动技能 [%s] %s（冷却 %.0f 秒 · 半径 %.1fm）：%s\n" +
+		"主动技能 [%s] %s（冷却 %.0f 秒）：%s\n" +
 		"被动特质：%s\n" +
-		"游侠招募与形象解封进度：%s · %s · %s"
+		"点击下方按钮即时切换出战游侠（亦可在主菜单部署台切换）："
 	) % [
 		str(r.name), str(r.title), rep_now, reputation_rank(), int(game.rules.profile.get("bounties_completed", 0)),
-		str(r.skill_key), str(r.skill_name), float(r.skill_cooldown), float(r.skill_radius), str(r.skill_desc),
-		str(r.passive_desc), t_tag, q_tag, z_tag
+		str(r.skill_key), str(r.skill_name), float(r.skill_cooldown), str(r.skill_desc),
+		str(r.passive_desc)
 	]
+	var icons := {"shaoyu": "⚡", "qinghe": "🌿", "zhuying": "🗡", "tingfeng": "🦅"}
+	for rid in modal_ranger_buttons.keys():
+		var btn: Button = modal_ranger_buttons[rid]
+		var rd: Dictionary = RANGERS[rid]
+		var avail: bool = bool(rd.get("available", false))
+		var unl: bool = is_ranger_unlocked(rid)
+		if rid == cur_id:
+			btn.text = "%s %s [出战中]" % [icons.get(rid, "✦"), str(rd.name)]
+			btn.disabled = false
+		elif not avail:
+			btn.text = "%s %s [后续开放]" % [icons.get(rid, "✦"), str(rd.name)]
+			btn.disabled = true
+		elif unl:
+			btn.text = "%s 切换：%s" % [icons.get(rid, "✦"), str(rd.name)]
+			btn.disabled = false
+		else:
+			btn.text = "🔒 %s (名望%d)" % [str(rd.name), int(rd.reputation_req)]
+			btn.disabled = false
 	if active_bounty.is_empty():
-		modal_bounty_body.text = "当前为自由靶场练习模式：可随时按 [V] 演练少羽「天生神力」重拳震地！\n进入「普通行动」或「机密行动」后，陈向导将为你派发每日烟山名望委托。"
+		modal_bounty_body.text = "当前为自由靶场练习模式：可随时切换游侠并按 [V] 演练【%s】专属技能！\n进入「普通行动」或「机密行动」后，陈向导将为你派发每日烟山名望委托。" % str(r.skill_name)
 		modal_reroll_btn.hide()
 	else:
 		var tgt := int(active_bounty.get("target", 1))
@@ -526,7 +637,7 @@ func _refresh_modal_text():
 		modal_reroll_btn.visible = not bounty_done
 		modal_reroll_btn.disabled = bounty_rerolled
 		modal_reroll_btn.text = "本局已更换过委托" if bounty_rerolled else "更换本局委托（限 1 次）"
-	modal_status.text = "提示：击败雾隐帮营地、铁面词卫、玄铁词尊或古洞循音石卫，均会在营地「图鉴 → 人物小记」解锁专属角色卡！"
+	modal_status.text = "提示：苏青禾（名望 600）与竹影（名望 900）已开放实机出战！家长/体验试玩亦可在 ⚙ 设置中开启游侠试玩快捷开关。"
 
 func record_bounty_progress(event_key: String, amount: int = 1, set_max: bool = false):
 	if not game.rules.combat_mode or game.rules.prologue_mode:
@@ -587,6 +698,12 @@ func activate_skill() -> bool:
 
 	var cd_now: float = effective_skill_cooldown()
 	skill_cooldown_left = cd_now
+	var rid: String = active_ranger_id()
+	if rid == "qinghe":
+		return _activate_qinghe_pulse(r, cd_now)
+	if rid == "zhuying":
+		return _activate_zhuying_stealth(r, cd_now)
+
 	slam_uses_run += 1
 	game.rules.inc_lore_stat("shaoyu_skill_uses", 1)
 	if is_instance_valid(game.player.weapon_view) and game.player.weapon_view.has_method("trigger_ground_slam"):
@@ -662,6 +779,112 @@ func activate_skill() -> bool:
 		game._notice("⚡ 少羽发动【%s】重拳震地！（周围 %.0fm 暂无敌人 · 冷却 %.0f 秒）" % [str(r.skill_name), rad, cd_now], Color("ffd86b"))
 	return true
 
+func _activate_qinghe_pulse(r: Dictionary, cd_now: float) -> bool:
+	qinghe_uses_run += 1
+	var dur: float = float(r.skill_duration)
+	qinghe_reload_boost_left = dur
+	game.rules.inc_lore_stat("qinghe_skill_uses", 1)
+	if is_instance_valid(game.achievements):
+		game.achievements.record_stat("skill_slams_used", 1)
+	var refilled: int = game.player.instant_refill_magazine() if game.player.has_method("instant_refill_magazine") else 0
+	var healed_msg := "靶场急救脉冲演练"
+	if is_instance_valid(game.combat) and game.combat.in_field():
+		game.combat.heal(40, 35)
+		healed_msg = "生命+40 护盾+35"
+	var origin: Vector3 = game.active_layout.on_ground(game.player.position)
+	_spawn_ranger_aura_vfx(origin, float(r.skill_radius), Color(0.32, 0.96, 0.68, 0.92), Color(0.24, 0.88, 0.72), 0.78)
+	game.play_sfx("heal_shield", -8)
+	game.screen_flash.color = Color(0.32, 0.96, 0.68, 0.16)
+	var mag_note := "、瞬满弹匣(+%d发)" % refilled if refilled > 0 else "、弹匣全满"
+	game._notice("🌿 苏青禾发动【%s】！%s%s · %.0fs 快速换弹（冷却 %.0fs）" % [str(r.skill_name), healed_msg, mag_note, dur, cd_now], Color("7effb6"))
+	return true
+
+func _activate_zhuying_stealth(r: Dictionary, cd_now: float) -> bool:
+	zhuying_uses_run += 1
+	var dur: float = float(r.skill_duration)
+	zhuying_stealth_left = dur
+	game.rules.inc_lore_stat("zhuying_skill_uses", 1)
+	if is_instance_valid(game.achievements):
+		game.achievements.record_stat("skill_slams_used", 1)
+	# Immediately calm Cave Warden acoustic buildup & break non-proximity search!
+	if is_instance_valid(game.cave_warden) and game.cave_warden.is_alive():
+		game.cave_warden.noise_meter = minf(game.cave_warden.noise_meter, 12.0)
+		game.cave_warden.shot_origin_active = false
+	var origin: Vector3 = game.active_layout.on_ground(game.player.position)
+	_spawn_ranger_aura_vfx(origin, 4.6, Color(0.22, 0.94, 0.90, 0.88), Color(0.18, 0.78, 0.86), 0.66)
+	game.play_sfx("weapon_change", -12)
+	game.screen_flash.color = Color(0.20, 0.90, 0.88, 0.13)
+	game._notice("🗡 竹影发动【%s】！%.1fs 步履无声 + 移速+28%%（石卫感知圈压至 2.2m · 冷却 %.0fs）" % [str(r.skill_name), dur, cd_now], Color("60f6ee"))
+	return true
+
+func _spawn_ranger_aura_vfx(center: Vector3, max_radius: float, ring_col: Color, glow_col: Color, duration: float):
+	var root := Node3D.new()
+	root.position = center + Vector3(0.0, 0.24, 0.0)
+	add_child(root)
+	var ring := MeshInstance3D.new()
+	var tm := TorusMesh.new()
+	tm.inner_radius = 0.82
+	tm.outer_radius = 1.00
+	tm.rings = 24
+	tm.ring_segments = 12
+	ring.mesh = tm
+	var rmat := StandardMaterial3D.new()
+	rmat.albedo_color = ring_col
+	rmat.emission_enabled = true
+	rmat.emission = glow_col
+	rmat.emission_energy_multiplier = 2.2
+	rmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	rmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	ring.material_override = rmat
+	ring.scale = Vector3(0.55, 0.85, 0.55)
+	root.add_child(ring)
+
+	var disc := MeshInstance3D.new()
+	var cm := CylinderMesh.new()
+	cm.top_radius = 1.0
+	cm.bottom_radius = 1.0
+	cm.height = 0.05
+	disc.mesh = cm
+	var dmat := StandardMaterial3D.new()
+	dmat.albedo_color = Color(ring_col.r, ring_col.g, ring_col.b, 0.28)
+	dmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	dmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	disc.material_override = dmat
+	disc.scale = Vector3(0.5, 1.0, 0.5)
+	root.add_child(disc)
+
+	var dust_mat := StandardMaterial3D.new()
+	dust_mat.albedo_color = Color(ring_col.r, ring_col.g, ring_col.b, 0.72)
+	dust_mat.emission_enabled = true
+	dust_mat.emission = glow_col
+	dust_mat.emission_energy_multiplier = 1.5
+	dust_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	dust_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	var motes: Array = []
+	for i in 8:
+		var ang := TAU * float(i) / 8.0
+		var p := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = Vector3(0.14, 0.14, 0.14)
+		p.mesh = bm
+		p.material_override = dust_mat
+		p.position = Vector3(cos(ang) * 0.65, 0.12, sin(ang) * 0.65)
+		root.add_child(p)
+		motes.append({"node": p, "dir": Vector3(cos(ang), 0.0, sin(ang))})
+
+	shockwaves.append({
+		"node": root,
+		"ring": ring,
+		"rmat": rmat,
+		"disc": disc,
+		"dmat": dmat,
+		"dust_mat": dust_mat,
+		"pebbles": motes,
+		"max_r": max_radius,
+		"elapsed": 0.0,
+		"duration": duration,
+	})
+
 func _spawn_ground_slam_vfx(center: Vector3, max_radius: float):
 	var root := Node3D.new()
 	root.position = center + Vector3(0.0, 0.22, 0.0)
@@ -733,8 +956,13 @@ func _spawn_ground_slam_vfx(center: Vector3, max_radius: float):
 	})
 
 func update(delta: float):
-	if not game.paused and skill_cooldown_left > 0.0:
-		skill_cooldown_left = maxf(0.0, skill_cooldown_left - delta)
+	if not game.paused:
+		if skill_cooldown_left > 0.0:
+			skill_cooldown_left = maxf(0.0, skill_cooldown_left - delta)
+		if qinghe_reload_boost_left > 0.0:
+			qinghe_reload_boost_left = maxf(0.0, qinghe_reload_boost_left - delta)
+		if zhuying_stealth_left > 0.0:
+			zhuying_stealth_left = maxf(0.0, zhuying_stealth_left - delta)
 
 	for i in range(shockwaves.size() - 1, -1, -1):
 		var sw: Dictionary = shockwaves[i]

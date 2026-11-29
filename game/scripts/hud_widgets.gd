@@ -59,11 +59,18 @@ class TacticalSlotIcon extends Control:
 	var ready_frac: float = 1.0
 	var active_sec: float = 0.0
 	var label_font: Font
+	var custom_accent: Color = Color(0.0, 0.0, 0.0, 0.0)
 
 	func configure(k: String, key_s: String, f: Font):
 		kind = k
 		key_text = key_s
 		label_font = f
+		queue_redraw()
+
+	func set_custom_accent(col: Color):
+		if custom_accent.is_equal_approx(col):
+			return
+		custom_accent = col
 		queue_redraw()
 
 	func update_state(cnt: int, frac: float = 1.0, act_s: float = 0.0):
@@ -87,7 +94,8 @@ class TacticalSlotIcon extends Control:
 		elif kind == "stim":
 			accent = Color("ffd86b")
 		elif kind == "skill":
-			accent = Color("ffd15c") if available else Color("56d8ff")
+			var ready_col := custom_accent if custom_accent.a > 0.1 else Color("ffd15c")
+			accent = ready_col if available else Color("56d8ff")
 
 		var bg := Color(0.05, 0.10, 0.12, 0.68 if available else 0.40)
 		draw_rect(Rect2(Vector2.ZERO, size), bg, true)

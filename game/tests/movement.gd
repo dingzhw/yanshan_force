@@ -312,6 +312,87 @@ func run():
 		await physics_frame
 	verify(not upper_node.visible and pb.lower_meshes[0].visible and pb.lower_meshes[1].visible, "v0.9.9.3: 1P hides Shaoyu_UpperBody while keeping capped sculpted cargo-pant legs & combat boots visible for clean look-down")
 
+	# v0.10.0_dev1 Multi-Ranger Hot-Swap ('苏青禾' & '竹影'): reputation gating, preview switch, 68-bone Mixamo rigs, 1P lower-leg bounds & [V] skills!
+	game.rules.profile["reputation"] = 0
+	game.rules.set_setting("unlock_rangers_preview", false)
+	verify(
+		game.rangers.is_ranger_unlocked("shaoyu")
+		and not game.rangers.is_ranger_unlocked("qinghe")
+		and not game.rangers.is_ranger_unlocked("zhuying")
+		and not game.rangers.is_ranger_unlocked("tingfeng"),
+		"v0.10.0: 0 reputation locks Qinghe/Zhuying playability while keeping Shaoyu default & Tingfeng deferred"
+	)
+	game.rules.set_setting("unlock_rangers_preview", true)
+	verify(
+		game.rangers.is_ranger_unlocked("qinghe")
+		and game.rangers.is_ranger_unlocked("zhuying")
+		and not game.rangers.is_ranger_unlocked("tingfeng")
+		and not game.rangers.is_card_unlocked("qinghe")
+		and not game.lore_codex.is_character_unlocked("zhuying"),
+		"v0.10.0: unlock_rangers_preview unlocks playable Qinghe/Zhuying without breaking strict Lore Codex reputation gating"
+	)
+	# Switch to Su Qinghe
+	verify(game.rangers.select_ranger("qinghe", false) and pb.loaded_ranger_id == "qinghe", "v0.10.0: hot-swaps 3D PlayerBody live to Su Qinghe (player_qinghe.glb)")
+	for i in 4:
+		await physics_frame
+	var qh_upper := pb.hero_root.find_child("Shaoyu_UpperBody", true, false) as MeshInstance3D
+	var qh_legs := pb.hero_root.find_child("Shaoyu_LowerLegs", true, false) as MeshInstance3D
+	var qh_legs_top: float = qh_legs.get_aabb().end.y if is_instance_valid(qh_legs) else 9.0
+	var qh_hero_top: float = maxf(1.0, qh_upper.get_aabb().end.y) if is_instance_valid(qh_upper) else 1.0
+	verify(
+		is_instance_valid(pb.skeleton) and pb.skeleton.get_bone_count() >= 65
+		and is_instance_valid(pb.anim_player) and pb.anim_player.get_animation_list().size() >= 22
+		and is_instance_valid(qh_upper) and not qh_upper.visible and is_instance_valid(qh_legs) and qh_legs.visible
+		and qh_legs_top > 0.40 and qh_legs_top <= 0.88 and (qh_legs_top / qh_hero_top) <= 0.52,
+		"v0.10.0: Qinghe loads 68-bone Mixamo rig (%d bones, %d anims) with clean 1P lower-leg bounds (%.2fm / %.2fm)" % [
+			pb.skeleton.get_bone_count() if is_instance_valid(pb.skeleton) else 0,
+			pb.anim_player.get_animation_list().size() if is_instance_valid(pb.anim_player) else 0,
+			qh_legs_top, qh_hero_top
+		]
+	)
+	game.player.ammo = 2
+	var qh_used: bool = game.use_ranger_skill()
+	verify(
+		qh_used and game.player.ammo == game.rules.magazine()
+		and game.rangers.qinghe_reload_boost_left > 5.0
+		and game.rangers.reload_speed_multiplier() > 1.7
+		and game.rangers.heal_bonus_multiplier() > 1.3,
+		"v0.10.0: Qinghe [V] Qingnang Pulse refills magazine, grants 6s 1.75x reload boost & passive +35%% heal bonus"
+	)
+	# Switch to Zhuying
+	verify(game.rangers.select_ranger("zhuying", false) and pb.loaded_ranger_id == "zhuying", "v0.10.0: hot-swaps 3D PlayerBody live to Zhuying (player_zhuying.glb)")
+	for i in 4:
+		await physics_frame
+	var zy_upper := pb.hero_root.find_child("Shaoyu_UpperBody", true, false) as MeshInstance3D
+	var zy_legs := pb.hero_root.find_child("Shaoyu_LowerLegs", true, false) as MeshInstance3D
+	var zy_legs_top: float = zy_legs.get_aabb().end.y if is_instance_valid(zy_legs) else 9.0
+	var zy_hero_top: float = maxf(1.0, zy_upper.get_aabb().end.y) if is_instance_valid(zy_upper) else 1.0
+	verify(
+		is_instance_valid(pb.skeleton) and pb.skeleton.get_bone_count() >= 65
+		and is_instance_valid(pb.anim_player) and pb.anim_player.get_animation_list().size() >= 22
+		and is_instance_valid(zy_upper) and not zy_upper.visible and is_instance_valid(zy_legs) and zy_legs.visible
+		and zy_legs_top > 0.40 and zy_legs_top <= 0.88 and (zy_legs_top / zy_hero_top) <= 0.52,
+		"v0.10.0: Zhuying loads 68-bone Mixamo rig (%d bones, %d anims) with clean 1P lower-leg bounds (%.2fm / %.2fm)" % [
+			pb.skeleton.get_bone_count() if is_instance_valid(pb.skeleton) else 0,
+			pb.anim_player.get_animation_list().size() if is_instance_valid(pb.anim_player) else 0,
+			zy_legs_top, zy_hero_top
+		]
+	)
+	verify(
+		game.rangers.noise_multiplier() < 0.50 and game.rangers.warden_proximity_override(6.0) < 4.7,
+		"v0.10.0: Zhuying passive cuts footstep noise to 0.45x & shrinks Cave Warden proximity ring to 4.6m"
+	)
+	var zy_used: bool = game.use_ranger_skill()
+	verify(
+		zy_used and game.rangers.is_stealth_silent()
+		and game.rangers.move_speed_multiplier() > 1.25
+		and game.rangers.warden_proximity_override(6.0) <= 2.25,
+		"v0.10.0: Zhuying [V] Bamboo Stealth activates 5.5s silent movement, +28%% speed & 2.2m Cave Warden ring"
+	)
+	game.rules.set_setting("unlock_rangers_preview", false)
+	game.rangers.select_ranger("shaoyu", false)
+	verify(pb.loaded_ranger_id == "shaoyu", "v0.10.0: switching back restores Shaoyu 3D body cleanly")
+
 	game.player.clear_movement_input()
 	game.queue_free()
 	await process_frame

@@ -409,9 +409,32 @@ func use_medkit():
 		game._notice("生命与护盾已满！")
 		return
 	medkits -= 1
-	game.combat.heal(45, 25)
+	var h_mult: float = game.rangers.heal_bonus_multiplier() if (is_instance_valid(game) and is_instance_valid(game.rangers)) else 1.0
+	var hp_gain: int = roundi(45.0 * h_mult)
+	var sh_gain: int = roundi(25.0 * h_mult)
+	game.combat.heal(hp_gain, sh_gain)
 	game.play_sfx("heal_shield", -10)
-	game._notice("已使用应急医疗包 · 生命+45 护盾+25（剩余 %d 个）" % medkits, game.MINT)
+	var bonus_tag := "【本草通识 +35%】" if h_mult > 1.05 else ""
+	game._notice("已使用应急医疗包%s · 生命+%d 护盾+%d（剩余 %d 个）" % [bonus_tag, hp_gain, sh_gain, medkits], game.MINT)
+
+func instant_refill_magazine() -> int:
+	var mag: int = game.rules.magazine()
+	reload_left = 0.0
+	reload_sfx_stage = 0
+	var before: int = int(ammo)
+	if has_infinite_ammo():
+		ammo = mag
+	else:
+		var need: int = maxi(0, mag - int(ammo))
+		var take: int = mini(need, maxi(0, int(reserve_ammo)))
+		if take < need:
+			# Qinghe's tactical field pulse also fabricates emergency rounds so mag always tops off!
+			ammo = mag
+			reserve_ammo = maxi(0, int(reserve_ammo) - take)
+		else:
+			ammo = int(ammo) + take
+			reserve_ammo = int(reserve_ammo) - take
+	return maxi(0, int(ammo) - before)
 
 func _update_stance_and_lean(delta: float):
 	if key_down(KEY_Q):
@@ -484,7 +507,8 @@ func _physics_process(delta):
 		recoil_recover += 2.5
 	recoil = lerpf(recoil, 0, delta * recoil_recover)
 	if reload_left > 0 and weapon_slot == 0:
-		reload_left -= delta
+		var rel_mult: float = game.rangers.reload_speed_multiplier() if (is_instance_valid(game) and is_instance_valid(game.rangers)) else 1.0
+		reload_left -= delta * rel_mult
 		var u_rel := clampf(1.0 - reload_left / RELOAD_SECONDS, 0.0, 1.0)
 		if reload_sfx_stage < 1 and u_rel >= 0.52:
 			reload_sfx_stage = 1
@@ -636,6 +660,8 @@ func _physics_process(delta):
 		speed *= 1.12
 	if stim_left > 0:
 		speed *= 1.24
+	if is_instance_valid(game) and is_instance_valid(game.rangers):
+		speed *= game.rangers.move_speed_multiplier()
 
 	knockback_vel = knockback_vel.lerp(Vector3.ZERO, minf(delta * 8.5, 1.0))
 	var move_direction = basis * Vector3(direction.x, 0, direction.y)

@@ -28,7 +28,7 @@ func run():
 	await process_frame
 	game.start_action(true, "normal")
 	await frames(3)
-	verify(game.VERSION == "0.9.9.7" and game.words.size() == 175 and game.crate_nodes.size() == 6, "v0.9.9.7 slice uses 175-entry word pack and 6 Yanshan blind-box vault crates")
+	verify(game.VERSION == "0.10.0_dev1" and game.words.size() == 175 and game.crate_nodes.size() == 6, "v0.10.0_dev1 slice uses 175-entry word pack and 6 Yanshan blind-box vault crates")
 	var tac_counts := {"ammo_crate": 0, "smoke_emp": 0, "energy_drink": 0}
 	var active_ammo_norm := 0
 	var supply_count := 0
@@ -1249,6 +1249,46 @@ func run():
 		if str(nn.get_meta("nest_id", "")) == "nest_cave_shadow":
 			nest_cave_ok = game.Layout.is_in_yanxia_cave_interior(nn.global_position.x, nn.global_position.z, 0.0) and nn.global_position.z < -120.0 and absf(nn.global_position.y - (float(game.Layout.CAVE_FLOOR_Y) + 0.026)) < 0.02
 	verify(loose_cave_ok and nest_cave_ok, "v0.9.9.6_dev2: Yanxia Cave loose_cave pedestal & nest_cave_shadow sit cleanly inside Grand Hall floor (zero rock-wall burial)")
+
+	# 15) v0.10.0_dev1 Yanshan Scenery/Ecology Upgrade + Qinghe & Zhuying Live Combat Skill Verification
+	var wood_posts_mm := game.landscape.find_child("JiangnanWoodLanternPosts", true, false) as MultiMeshInstance3D
+	var garden_lan_mm := game.landscape.find_child("JiangnanGardenLanterns", true, false) as MultiMeshInstance3D
+	var ang_orchid_mm := game.landscape.find_child("YanshanAngraecumOrchids", true, false) as MultiMeshInstance3D
+	var camp_blade := game.landscape.find_child("CampFieldBladeProp", true, false) as MeshInstance3D
+	var orchid_flora_v10 := 0
+	for fl in game.wildlife.flora_nodes:
+		if is_instance_valid(fl) and (fl as Node).find_child("flora_angraecum_orchid", true, false) != null:
+			orchid_flora_v10 += 1
+	verify(
+		is_instance_valid(wood_posts_mm) and wood_posts_mm.multimesh.instance_count >= 8
+		and is_instance_valid(garden_lan_mm) and garden_lan_mm.multimesh.instance_count >= 6
+		and is_instance_valid(ang_orchid_mm) and ang_orchid_mm.multimesh.instance_count >= 6
+		and is_instance_valid(camp_blade) and orchid_flora_v10 >= 2,
+		"v0.10.0: Yanshan mounts 8 wood lantern posts, 6 garden lanterns, Smithsonian Angraecum orchids (%d interactive flora) & camp field blade" % orchid_flora_v10
+	)
+	# Combat check for Qinghe heal + medkit passive & Zhuying Cave Warden quieting
+	game.rules.set_setting("unlock_rangers_preview", true)
+	if not ("shield_core" in game.rules.profile.owned):
+		game.rules.profile.owned.append("shield_core")
+	game.rangers.select_ranger("qinghe", false)
+	game.start_action(true, "normal")
+	await frames(3)
+	game.combat.health = 40
+	game.combat.shield = 10
+	game.use_ranger_skill()
+	verify(game.combat.health == 80 and game.combat.shield == 45, "v0.10.0: Qinghe [V] Qingnang Pulse heals +40 HP & +35 Shield in live combat (hp=%d sh=%d)" % [game.combat.health, game.combat.shield])
+	game.combat.health = 35
+	game.combat.shield = 10
+	game.player.medkits = 1
+	game.player.use_medkit()
+	verify(game.combat.health == 96 and game.combat.shield == 44, "v0.10.0: Qinghe passive Herbal Mastery boosts medkit healing by +35%% (+61 HP / +34 Shield -> hp=%d sh=%d)" % [game.combat.health, game.combat.shield])
+	game.rangers.select_ranger("zhuying", false)
+	game.cave_warden.reset()
+	game.cave_warden.noise_meter = 65.0
+	game.use_ranger_skill()
+	verify(game.rangers.is_stealth_silent() and game.cave_warden.noise_meter <= 12.1 and game.rangers.warden_proximity_override(6.0) <= 2.25, "v0.10.0: Zhuying [V] Bamboo Stealth calms Cave Warden acoustic buildup & shrinks proximity ring to 2.2m")
+	game.rules.set_setting("unlock_rangers_preview", false)
+	game.rangers.select_ranger("shaoyu", false)
 	game._end_run(false)
 
 	game.queue_free()
