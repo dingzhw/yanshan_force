@@ -33,8 +33,10 @@ const SNIPER_PREVIEW_RANGE = 48.0
 const PREVIEW_SPEAK_DEBOUNCE = 1.2
 const PROMPT_TIMEOUT_NORMAL = 10.0
 const PROMPT_TIMEOUT_CONFIDENTIAL = 7.0
+const PROMPT_TIMEOUT_EXTREME = 6.0
 const WRONG_REVEAL_SECONDS = 1.4
 const RAGE_WRONG_TRIGGER = 3
+const RAGE_WRONG_TRIGGER_EXTREME = 2
 const RAGE_HUNT_DURATION = 12.0
 const RAGE_NORMAL_DAMAGE_MULT = 2.0
 const RAGE_CONFIDENTIAL_DAMAGE_MULT = 4.0
@@ -118,6 +120,8 @@ func is_campus_event_isolated() -> bool:
 	if event_isolated:
 		return true
 	if is_instance_valid(game) and is_instance_valid(game.sky_saintess) and game.sky_saintess.raid_active:
+		return true
+	if is_instance_valid(game) and "dragon_boss" in game and is_instance_valid(game.dragon_boss) and game.dragon_boss.raid_active:
 		return true
 	if is_instance_valid(game) and is_instance_valid(game.jingtang_events) and (game.jingtang_events.is_in_classroom() or game.jingtang_events.race_active):
 		return true
@@ -323,6 +327,8 @@ func is_rage_hunting(z_idx: int) -> bool:
 	return rage_hunt_left > 0.0 and z_idx == rage_hunt_zone
 
 func prompt_timeout_limit() -> float:
+	if game.rules.is_extreme():
+		return PROMPT_TIMEOUT_EXTREME
 	return PROMPT_TIMEOUT_CONFIDENTIAL if game.rules.is_confidential() else PROMPT_TIMEOUT_NORMAL
 
 func zone_pursuit(z_idx: int) -> float:
@@ -401,13 +407,16 @@ func _mark_zone_cleared(z_idx: int):
 	elif game.rules.active_map == "jingtang":
 		if is_instance_valid(game.jingtang_events):
 			game.jingtang_events.on_ambush_zone_cleared(z_idx)
+	elif game.rules.active_map == "chengzhuang":
+		if is_instance_valid(game.chengzhuang_events):
+			game.chengzhuang_events._refresh_quest_hud()
 	else:
 		game.rules.inc_lore_stat("camps_cleared_yanshan", 1)
 	game._sync_question()
 	var w_cnt := int(waves_target.get(z_idx, WAVES_PER_CAMP))
 	game._notice("★ 已彻底肃清【%s】全部 %d 波守军！+%d 积分 · 医疗包+1 备弹+%d（已攻克 %d/%d 处，撤离需%d处）" % [
 		zone_info(z_idx).title, w_cnt, game.Rules.OUTPOST_CLEAR_SCORE, clear_ammo,
-		game.rules.outposts_cleared, game.active_layout.COMBAT_ZONES.size(), game.Rules.REQUIRED_OUTPOSTS
+		game.rules.outposts_cleared, game.active_layout.COMBAT_ZONES.size(), game.rules.required_outposts()
 	], game.MINT)
 
 func _roll_wave_squad_size(z_idx: int, _wave_idx: int) -> int:
@@ -798,7 +807,7 @@ func _deploy():
 		zone_respawn_grace[z_idx] = 0.0
 		zone_reinforce_left[z_idx] = 0.0
 		var covers := []
-		var custom_slots: Array = game.active_layout.COMBAT_COVER_POSITIONS[z_idx] if ((game.is_ahsarah_map() or game.is_jingtang_map()) and z_idx < game.active_layout.COMBAT_COVER_POSITIONS.size()) else []
+		var custom_slots: Array = game.active_layout.COMBAT_COVER_POSITIONS[z_idx] if ((game.is_ahsarah_map() or game.is_jingtang_map() or game.is_chengzhuang_map()) and z_idx < game.active_layout.COMBAT_COVER_POSITIONS.size()) else []
 		for i in CAMP_COVER_COUNT:
 			var barrier: Vector3
 			if i < custom_slots.size():
@@ -1773,7 +1782,7 @@ func show_question():
 		if is_instance_valid(game.cloze_label):
 			game.cloze_label.text = ""
 		game.unit_label.text = "%s⚑ 营地 %d/%d（需≥%d） · 🔑 %d/1" % [
-			rest_hint, game.rules.outposts_cleared, game.active_layout.COMBAT_ZONES.size(), game.Rules.REQUIRED_OUTPOSTS, 1 if game.rules.boss_defeated else 0
+			rest_hint, game.rules.outposts_cleared, game.active_layout.COMBAT_ZONES.size(), game.rules.required_outposts(), 1 if game.rules.boss_defeated else 0
 		]
 		return
 
@@ -1942,7 +1951,8 @@ func _apply_wrong_target_penalty(soldier):
 	game.speak_english(correct_en)
 
 	var triggered_rage := false
-	if consecutive_wrong_hits >= RAGE_WRONG_TRIGGER:
+	var rage_req: int = RAGE_WRONG_TRIGGER_EXTREME if game.rules.is_extreme() else RAGE_WRONG_TRIGGER
+	if consecutive_wrong_hits >= rage_req:
 		triggered_rage = true
 		consecutive_wrong_hits = 0
 		rage_hunt_left = RAGE_HUNT_DURATION
@@ -1958,14 +1968,14 @@ func _apply_wrong_target_penalty(soldier):
 			s_enrage.begin_tactical_engagement(true)
 		game.play_sfx("warning_lock", -6)
 		game.screen_flash.color = Color(1.0, 0.16, 0.12, 0.24)
-		var rage_title := "机密狂暴围剿" if game.rules.is_confidential() else "狂暴围剿"
-		game._notice("🔥 连错3次触发【%s】%.0f秒 · 敌营全员强袭（敌伤×%.1f）\n正解：%s（%s）" % [
-			rage_title, RAGE_HUNT_DURATION, damage_multiplier(), correct_en, correct_zh
+		var rage_title := "极限狂暴围剿" if game.rules.is_extreme() else ("机密狂暴围剿" if game.rules.is_confidential() else "狂暴围剿")
+		game._notice("🔥 连错%d次触发【%s】%.0f秒 · 敌营全员强袭（敌伤×%.1f）\n正解：%s（%s）" % [
+			rage_req, rage_title, RAGE_HUNT_DURATION, damage_multiplier(), correct_en, correct_zh
 		], Color("ff5c66"))
 	else:
 		game.screen_flash.color = Color(1.0, 0.32, 0.18, 0.11)
 		game._notice("✕ 打错词兵（连错 %d/%d）！正解：%s（%s）· 即将换新题%s" % [
-			consecutive_wrong_hits, RAGE_WRONG_TRIGGER, correct_en, correct_zh, example_line
+			consecutive_wrong_hits, rage_req, correct_en, correct_zh, example_line
 		], Color("ff9d7d"))
 	if not triggered_rage and zone < 0:
 		preview_zone = target_z

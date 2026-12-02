@@ -679,6 +679,10 @@ func _physics_process(delta):
 	move_and_slide()
 	position.x = clampf(position.x, game.active_layout.MIN_X + 1.5, game.active_layout.MAX_X - 1.5)
 	position.z = clampf(position.z, game.active_layout.MIN_Z + 1.5, game.active_layout.MAX_Z - 1.5)
+	if game.has_method("is_chengzhuang_map") and game.is_chengzhuang_map():
+		var clamped_cz: Vector3 = game.active_layout.clamp_walkable(position)
+		position.x = clamped_cz.x
+		position.z = clamped_cz.z
 	if position.y < -5:
 		position = Vector3(0, 2, 7)
 	footstep_clock -= delta

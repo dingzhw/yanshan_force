@@ -5,8 +5,8 @@
   "rate": "-5%",
   "audio_format": "ogg_vorbis_mono_24khz",
   "usage_notice": "仅供个人与家庭离线英语学习使用；若对外公开分发，请通过 tools/build_voice_pack.py 替换为已获公开分发许可的开源离线语音或自录音频。",
-  "count": 341,
-  "total_bytes": 4478168,
+  "count": 347,
+  "total_bytes": 4559463,
   "entries": {
     "a golden airdrop is inside the stone cave beside the tall hill west of the pass.": {
       "file": "v_bcb9503ed043.ogg",
@@ -86,11 +86,23 @@
       "bytes": 12445,
       "sha256": "bdb674f74b47ce7ef82273306ef9bfcac3fd57c3703b1096d6d14668f554557d"
     },
+    "azure dragon pearl seal": {
+      "file": "v_1171b316296f.ogg",
+      "text": "Azure Dragon Pearl Seal",
+      "bytes": 14142,
+      "sha256": "bb0a412e53619ee68b4fce090c4a3def26eec179391404b2292c0be1c0627e2b"
+    },
     "bad": {
       "file": "v_1902e3d6fc4e.ogg",
       "text": "bad",
       "bytes": 11132,
       "sha256": "f03c5c657c86ec82923d1442aed4663bceab1b66ec376c1a3bfff4c2367c0db3"
+    },
+    "bamboo fish basket": {
+      "file": "v_fe7994899946.ogg",
+      "text": "Bamboo Fish Basket",
+      "bytes": 14006,
+      "sha256": "41c494223a96e2de4921eb9df88b49b2c66a8f3caa3c2a8ef0ae4b6ff0b3fc2a"
     },
     "bamboo folding fan": {
       "file": "v_c0fa06625f50.ogg",
@@ -163,6 +175,12 @@
       "text": "Blue White Ginger Jar",
       "bytes": 13296,
       "sha256": "8fede3e82ee708b97d5581c2c8fe5356202389bbd48907fea1eda929b07c5a8b"
+    },
+    "blue-and-white wine jar": {
+      "file": "v_6acbc4bc2f77.ogg",
+      "text": "Blue-and-White Wine Jar",
+      "bytes": 13053,
+      "sha256": "32803f7827f73b0aad654decd8ae5ba9cd22f9d249d579d0496b66a6c1eb210c"
     },
     "bow": {
       "file": "v_fa5bd38090c7.ogg",
@@ -260,6 +278,12 @@
       "bytes": 11340,
       "sha256": "c4961e014f548049c24bf58f3849cfcbb17365df77c55fbf259b3de3f8fd1aac"
     },
+    "canal brass bell": {
+      "file": "v_e62b4175c087.ogg",
+      "text": "Canal Brass Bell",
+      "bytes": 13101,
+      "sha256": "319a897b383da0906861c4bcfa49e1d76b15df6dac6febfcfa83165bbefcbdfb"
+    },
     "card": {
       "file": "v_2ab0591dbcf5.ogg",
       "text": "card",
@@ -283,6 +307,12 @@
       "text": "Carved Ink Box",
       "bytes": 12989,
       "sha256": "6547775465a86db2c435e8d10aafec76563fb2f3e45879d342776b75a278f7ae"
+    },
+    "carved sampan model": {
+      "file": "v_de77d849c66d.ogg",
+      "text": "Carved Sampan Model",
+      "bytes": 12890,
+      "sha256": "a20766895068bc199446a8614bcb420e3059959ff8952bc014f3359aff46952f"
     },
     "cave orchid": {
       "file": "v_b1898aee980b.ogg",
@@ -1795,6 +1825,12 @@
       "text": "too",
       "bytes": 11073,
       "sha256": "738d8eaa6bf18451794cdeb4e60ee7045faa61f2e467a7e51d87bf0226ea2803"
+    },
+    "tribute rice jade box": {
+      "file": "v_fb129ae119b9.ogg",
+      "text": "Tribute Rice Jade Box",
+      "bytes": 14103,
+      "sha256": "952d266f4583435ba2f219383652ac7cd9f3c9a12cd106c21a5f10a1ca5916b7"
     },
     "try on": {
       "file": "v_1b3afa35342d.ogg",

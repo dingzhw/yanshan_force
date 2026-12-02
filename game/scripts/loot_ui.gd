@@ -10,6 +10,7 @@ extends Node
 const COLLECTIBLE_GLB := "res://assets/slice/v072_collectibles.glb"
 const COLLECTIBLE_GLB_V086 := "res://assets/slice/v086_collectibles.glb"
 const COLLECTIBLE_GLB_V090 := "res://assets/slice/v090_ahsarah_collectibles.glb"
+const COLLECTIBLE_GLB_V010_CZ := "res://assets/slice/v010_chengzhuang_collectibles.glb"
 const ICON_DIR := "res://assets/icons/loot/"
 
 const TITLE_TO_ART_ID := {
@@ -133,7 +134,14 @@ const TITLE_TO_ART_ID := {
 	"传国和氏璧玉玺": "imperial_jade_seal",
 	"烟山天穹全息棱镜": "quantum_prism",
 	"曼德尔加密砖": "mandel_brick",
-	"非洲之心": "heart_of_africa"
+	"非洲之心": "heart_of_africa",
+	# v0.10.0_dev3 Chengzhuang Village River Port Exclusives (6)
+	"水乡竹编鱼篓": "cz_fish_basket",
+	"漕运黄铜船铃": "cz_ship_bell",
+	"江南青花酒坛": "cz_wine_jar",
+	"诚庄贡米玉匣": "cz_grain_box",
+	"乌篷雕花船模": "cz_sampan_model",
+	"沧澜龙珠·镇水御印": "cz_dragon_pearl_seal"
 }
 
 const LEGACY_ICON_ALIAS := {
@@ -193,7 +201,7 @@ static func _ensure_collectible_meshes():
 	if _glb_loaded:
 		return
 	_glb_loaded = true
-	for glb_path in [COLLECTIBLE_GLB, COLLECTIBLE_GLB_V086, COLLECTIBLE_GLB_V090]:
+	for glb_path in [COLLECTIBLE_GLB, COLLECTIBLE_GLB_V086, COLLECTIBLE_GLB_V090, COLLECTIBLE_GLB_V010_CZ]:
 		if not ResourceLoader.exists(glb_path):
 			continue
 		var packed = load(glb_path)

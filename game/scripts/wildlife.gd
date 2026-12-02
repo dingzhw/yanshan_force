@@ -4,17 +4,22 @@ extends Node3D
 ## brook koi, creek crabs, freshwater shrimp, and 8 interactive [F] English botanical specimens.
 
 const AhsarahLayout = preload("res://scripts/ahsarah_layout.gd")
+const ChengzhuangLayout = preload("res://scripts/chengzhuang_layout.gd")
 
 var game
 var yanshan_root: Node3D
 var ahsarah_root: Node3D
+var chengzhuang_root: Node3D
 var active_map_id: String = "yanshan"
 var animals: Array = []
 var sky_egrets: Array = []
 var flora_nodes: Array = []
 var desert_animals: Array = []
 var desert_falcons: Array = []
+var cz_animals: Array = []
+var cz_egrets: Array = []
 var _desert_spawned := false
+var _cz_spawned := false
 var discovered_species: Dictionary = {}
 var discovered_desert_species: Dictionary = {}
 var collected_flora: Dictionary = {}
@@ -32,6 +37,12 @@ func _ensure_desert_spawned():
 	_spawn_desert_falcons()
 	_reset_desert_wildlife_state()
 
+func _ensure_chengzhuang_spawned():
+	if _cz_spawned:
+		return
+	_cz_spawned = true
+	_spawn_chengzhuang_wildlife()
+
 func set_active_map(map_id: String):
 	if map_id == "jingtang":
 		active_map_id = "jingtang"
@@ -41,6 +52,8 @@ func set_active_map(map_id: String):
 			yanshan_root.visible = false
 		if is_instance_valid(ahsarah_root):
 			ahsarah_root.visible = false
+		if is_instance_valid(chengzhuang_root):
+			chengzhuang_root.visible = false
 		for a in animals:
 			if is_instance_valid(a.area):
 				a.area.collision_layer = 0
@@ -57,16 +70,22 @@ func set_active_map(map_id: String):
 			if is_instance_valid(df.area):
 				df.area.collision_layer = 0
 		return
-	active_map_id = "ahsarah" if map_id == "ahsarah" else "yanshan"
+	active_map_id = "chengzhuang" if map_id == "chengzhuang" else ("ahsarah" if map_id == "ahsarah" else "yanshan")
 	map_enabled = true
 	visible = true
 	var is_ys := (active_map_id == "yanshan")
-	if not is_ys:
+	var is_ah := (active_map_id == "ahsarah")
+	var is_cz := (active_map_id == "chengzhuang")
+	if is_ah:
 		_ensure_desert_spawned()
+	if is_cz:
+		_ensure_chengzhuang_spawned()
 	if is_instance_valid(yanshan_root):
 		yanshan_root.visible = is_ys
 	if is_instance_valid(ahsarah_root):
-		ahsarah_root.visible = not is_ys
+		ahsarah_root.visible = is_ah
+	if is_instance_valid(chengzhuang_root):
+		chengzhuang_root.visible = is_cz
 	for a in animals:
 		if is_instance_valid(a.area):
 			a.area.collision_layer = HIT_LAYER if (is_ys and not (a.state in ["downed", "hidden"])) else 0
@@ -78,10 +97,10 @@ func set_active_map(map_id: String):
 			f.visible = is_ys and not bool(collected_flora.get(str(f.get_meta("flora_id", "")), false))
 	for da in desert_animals:
 		if is_instance_valid(da.area):
-			da.area.collision_layer = HIT_LAYER if ((not is_ys) and not (da.state in ["downed", "hidden"])) else 0
+			da.area.collision_layer = HIT_LAYER if (is_ah and not (da.state in ["downed", "hidden"])) else 0
 	for df in desert_falcons:
 		if is_instance_valid(df.area):
-			df.area.collision_layer = HIT_LAYER if ((not is_ys) and not (str(df.get("state", "fly")) in ["downed", "hidden"])) else 0
+			df.area.collision_layer = HIT_LAYER if (is_ah and not (str(df.get("state", "fly")) in ["downed", "hidden"])) else 0
 
 func set_map_enabled(on: bool):
 	set_active_map("yanshan" if on else "ahsarah")
@@ -279,6 +298,9 @@ func setup(g):
 	ahsarah_root = Node3D.new()
 	ahsarah_root.name = "AhsarahWildlifeRoot"
 	add_child(ahsarah_root)
+	chengzhuang_root = Node3D.new()
+	chengzhuang_root.name = "ChengzhuangWildlifeRoot"
+	add_child(chengzhuang_root)
 	_spawn_wildlife()
 	_spawn_sky_egrets()
 	_spawn_flora_spots()
@@ -918,6 +940,9 @@ func update(delta: float):
 	_update_fx(delta)
 	if active_map_id == "ahsarah":
 		_update_desert_wildlife(delta)
+		return
+	if active_map_id == "chengzhuang":
+		_update_chengzhuang_wildlife(delta)
 		return
 	_update_sky_egrets(delta)
 	if not is_instance_valid(game.player):
@@ -1992,6 +2017,8 @@ func eco_discoveries_total() -> int:
 	return discovered_species.size() + collected_flora.size()
 
 func status_badge() -> String:
+	if active_map_id == "chengzhuang":
+		return "水乡生灵 · 白鹭/锦鲤/河蟹/彩蝶"
 	if active_map_id == "ahsarah":
 		return "荒漠生灵 %d/%d · 零号大坝 × 巴克什" % [
 			mini(TOTAL_DESERT_SPECIES, discovered_desert_species.size()), TOTAL_DESERT_SPECIES
@@ -2000,3 +2027,89 @@ func status_badge() -> String:
 		mini(TOTAL_SPECIES, discovered_species.size()), TOTAL_SPECIES,
 		mini(FLORA_SPOTS.size(), collected_flora.size()), FLORA_SPOTS.size()
 	]
+
+
+func _spawn_chengzhuang_wildlife():
+	# 7 rigged local Jiangnan water-town species living across canals, rice paddies, lotus ponds & sky!
+	var cz_specs := [
+		# 4 Soaring White Egrets circling above the river port & rice paddies
+		{"kind": "sky_egret", "mesh": "animal_egret", "center": Vector3(-28.0, 12.5, -18.0), "rx": 34.0, "rz": 42.0, "spd": 0.24},
+		{"kind": "sky_egret", "mesh": "animal_egret", "center": Vector3( 32.0, 13.8, -36.0), "rx": 30.0, "rz": 38.0, "spd": -0.22},
+		{"kind": "sky_egret", "mesh": "animal_egret", "center": Vector3(-62.0, 11.0, -32.0), "rx": 24.0, "rz": 28.0, "spd": 0.28},
+		{"kind": "sky_egret", "mesh": "animal_egret", "center": Vector3(  0.0, 16.0, -118.0), "rx": 36.0, "rz": 26.0, "spd": 0.20},
+		# 5 Swimming Canal Koi Fish
+		{"kind": "fish", "mesh": "animal_fish", "home": Vector3(-18.0, -0.18, 28.0), "rx": 9.0, "rz": 2.4, "spd": 0.52},
+		{"kind": "fish", "mesh": "animal_fish", "home": Vector3( 22.0, -0.18, 28.0), "rx": 9.0, "rz": 2.4, "spd": -0.48},
+		{"kind": "fish", "mesh": "animal_fish", "home": Vector3(-40.0, -0.18, -38.0), "rx": 2.2, "rz": 11.0, "spd": 0.45},
+		{"kind": "fish", "mesh": "animal_fish", "home": Vector3( 40.0, -0.18, -28.0), "rx": 2.2, "rz": 11.0, "spd": -0.45},
+		{"kind": "fish", "mesh": "animal_fish", "home": Vector3(-84.0, -0.18, -34.0), "rx": 4.5, "rz": 4.2, "spd": 0.62},
+		# 3 Jade River Shrimp darting in lotus waters
+		{"kind": "shrimp", "mesh": "animal_shrimp", "home": Vector3(-86.0, -0.14, -31.0), "rx": 3.2, "rz": 2.8, "spd": 0.85},
+		{"kind": "shrimp", "mesh": "animal_shrimp", "home": Vector3(-38.5, -0.14, -68.0), "rx": 1.6, "rz": 5.5, "spd": -0.78},
+		{"kind": "shrimp", "mesh": "animal_shrimp", "home": Vector3( 28.0, -0.14, -97.0), "rx": 5.5, "rz": 2.0, "spd": 0.72},
+		# 3 River Crabs scuttling along stone canal banks
+		{"kind": "crab", "mesh": "animal_crab", "home": Vector3(-28.0, ChengzhuangLayout.LAND_Y + 0.04, 37.2), "rx": 2.8, "rz": 0.5, "spd": 0.65},
+		{"kind": "crab", "mesh": "animal_crab", "home": Vector3(-48.5, ChengzhuangLayout.LAND_Y + 0.04, -22.0), "rx": 0.5, "rz": 3.0, "spd": -0.58},
+		{"kind": "crab", "mesh": "animal_crab", "home": Vector3( 48.5, ChengzhuangLayout.LAND_Y + 0.04, -36.0), "rx": 0.5, "rz": 3.0, "spd": 0.60},
+		# 3 Pond Turtles basking on sunny rice-paddy banks
+		{"kind": "turtle", "mesh": "animal_turtle", "home": Vector3(-76.0, ChengzhuangLayout.LAND_Y + 0.04, -28.0), "rx": 1.4, "rz": 1.2, "spd": 0.25},
+		{"kind": "turtle", "mesh": "animal_turtle", "home": Vector3(-52.0, ChengzhuangLayout.LAND_Y + 0.04, 14.0), "rx": 1.4, "rz": 1.0, "spd": -0.22},
+		{"kind": "turtle", "mesh": "animal_turtle", "home": Vector3( 52.0, ChengzhuangLayout.LAND_Y + 0.04, -62.0), "rx": 1.3, "rz": 1.2, "spd": 0.24},
+		# 4 Swallowtail Butterflies fluttering over lotus blossoms & rice fields
+		{"kind": "butterfly", "mesh": "animal_butterfly", "home": Vector3(-84.0, ChengzhuangLayout.LAND_Y + 0.85, -34.0), "rx": 4.2, "rz": 3.8, "spd": 1.15},
+		{"kind": "butterfly", "mesh": "animal_butterfly", "home": Vector3(-64.0, ChengzhuangLayout.LAND_Y + 0.85, 6.0), "rx": 4.8, "rz": 4.0, "spd": -1.08},
+		{"kind": "butterfly", "mesh": "animal_butterfly", "home": Vector3(-16.0, ChengzhuangLayout.LAND_Y + 0.85, 50.0), "rx": 3.5, "rz": 3.0, "spd": 1.12},
+		{"kind": "butterfly", "mesh": "animal_butterfly", "home": Vector3( 58.0, ChengzhuangLayout.LAND_Y + 0.85, 2.0), "rx": 3.8, "rz": 3.4, "spd": -1.05},
+		# 2 Songbirds perched near South Street & West Rice Paddies
+		{"kind": "bird", "mesh": "animal_bird", "home": Vector3(-16.5, ChengzhuangLayout.LAND_Y + 4.4, 42.5), "rx": 0.6, "rz": 0.6, "spd": 0.55},
+		{"kind": "bird", "mesh": "animal_bird", "home": Vector3( 31.0, ChengzhuangLayout.LAND_Y + 2.8, 38.5), "rx": 0.6, "rz": 0.6, "spd": -0.50},
+	]
+	for idx in cz_specs.size():
+		var sp: Dictionary = cz_specs[idx]
+		var kind := str(sp.kind)
+		var mesh_name := str(sp.mesh)
+		var root := Node3D.new()
+		root.name = "CZCritter_%s_%d" % [kind, idx]
+		chengzhuang_root.add_child(root)
+		var vis := _instantiate_animal_mesh(mesh_name)
+		if vis == null:
+			continue
+		var sc := 1.15 if kind == "sky_egret" else _species_scale("bird" if kind == "sky_egret" else kind, mesh_name)
+		vis.scale = Vector3.ONE * sc
+		root.add_child(vis)
+		var anim := vis.find_child("AnimationPlayer", true, false) as AnimationPlayer
+		if anim != null:
+			_configure_anim_loops(anim)
+			_play_critter_anim(anim, ["Fly", "Swim", "Walk", "Idle"], 1.15)
+		var entry := {
+			"kind": kind,
+			"root": root,
+			"center": sp.get("center", sp.get("home", Vector3.ZERO)),
+			"rx": float(sp.rx),
+			"rz": float(sp.rz),
+			"spd": float(sp.spd),
+			"ang": rng.randf_range(0.0, TAU),
+		}
+		if kind == "sky_egret":
+			cz_egrets.append(entry)
+		else:
+			cz_animals.append(entry)
+
+
+func _update_chengzhuang_wildlife(delta: float):
+	for arr in [cz_egrets, cz_animals]:
+		for rec in arr:
+			rec.ang = float(rec.ang) + float(rec.spd) * delta
+			var a: float = rec.ang
+			var c: Vector3 = rec.center
+			var nx := c.x + cos(a) * float(rec.rx)
+			var nz := c.z + sin(a) * float(rec.rz)
+			var ny := c.y
+			if str(rec.kind) in ["sky_egret", "butterfly"]:
+				ny += sin(a * 2.0) * (1.2 if str(rec.kind) == "sky_egret" else 0.35)
+			var tx := -sin(a) * float(rec.rx) * signf(float(rec.spd))
+			var tz := cos(a) * float(rec.rz) * signf(float(rec.spd))
+			var n: Node3D = rec.root
+			if is_instance_valid(n):
+				n.position = Vector3(nx, ny, nz)
+				n.rotation.y = atan2(-tx, -tz)

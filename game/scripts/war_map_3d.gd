@@ -52,14 +52,15 @@ const LANDMARKS := {
 			"id": "chengzhuang_port",
 			"code": "SEC-01C",
 			"title": "诚庄村河港",
-			"badge": "诚庄村河港（暂未开放）",
-			"subtitle": "暂未开放 · 后续版本规划中",
+			"badge": "诚庄村河港（三档·巨龙）",
+			"subtitle": "江南水乡大河港 · 沧澜真龙",
 			"uv": Vector2(0.77, 0.54),
 			"icon_3d": "port_anchor",
-			"open": false,
-			"map_id": "yanshan",
-			"accent": Color("6ad4c4"),
-			"desc": "【暂未开放 · 规划中】粉墙黛瓦的诚庄水乡码头与古石桥河港。未来版本将拓展水陆双线潜行与货栈奇珍搜撤玩法，敬请期待！",
+			"open": true,
+			"map_id": "chengzhuang",
+			"supports_extreme": true,
+			"accent": Color("42e8d2"),
+			"desc": "【67,200 m² 宏大江南水乡河港 · 常规20分 / 机密30分 / 极限45分】粉墙黛瓦老街、水镜稻田、旋转水车、大粮仓码头、木船闸与乌篷船河网！探索水车/船闸机关、肃清雾隐水师；靠近北端「龙潭深水港」更将唤醒破水腾空而起、周身环绕英语词环的全游最强东方巨龙首领【沧澜镇水真龙】（极限模式解锁第 5 阶段天劫大阵）！",
 		},
 	],
 	"ahsarah": [
@@ -829,7 +830,7 @@ func set_theater(theater: String, emit_signal_now: bool = true):
 		theater_code_lbl.text = "SAT-LINK // SEC-01 · 江南山地三维作战沙盘"
 		theater_code_lbl.add_theme_color_override("font_color", Color("5ef5c0"))
 		theater_header_lbl.text = "烟山行动 · 江南山地立体战区沙盘"
-		theater_sub_lbl.text = "中上【烟山基地】与左下【鲸塘中心小学（机密独占）】已开放出击 · 右中【诚庄村河港】待后续开放"
+		theater_sub_lbl.text = "【烟山基地】、【鲸塘中心小学（机密独占）】与【诚庄村河港（三档·沧澜真龙）】全线开放！"
 		live_coord_lbl.text = "GRID 31.24°N 119.48°E // YANSHAN VALLEY"
 		if is_instance_valid(sun_light):
 			sun_light.light_color = Color("fff6e6")

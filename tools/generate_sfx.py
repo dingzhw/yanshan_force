@@ -892,6 +892,103 @@ def gen_dam_artillery_siren() -> None:
     _write_wav("dam_artillery_siren.wav", out, 0.78)
 
 
+def gen_dragon_roar() -> None:
+    """Deep resonant Jade-Gold Eastern River Dragon roar with brassy harmonic growl + water-thunder tail."""
+    dur = 1.65
+    n = int(SAMPLE_RATE * dur)
+    raw_noise = _make_noise(n, 7731)
+    rumble = _one_pole_lp(raw_noise, 210.0)
+    snarl = _one_pole_lp(raw_noise, 1150.0)
+    out = [0.0] * n
+    ph1 = 0.0
+    ph2 = 0.0
+    for i in range(n):
+        t = i / SAMPLE_RATE
+        env = _envelope(t, 0.08, dur, 1.35)
+        vib = 1.0 + 0.055 * math.sin(2.0 * math.pi * 16.0 * t)
+        f1 = (118.0 + 48.0 * math.sin(min(1.0, t / 0.55) * math.pi) - 38.0 * (t / dur)) * vib
+        f2 = f1 * 1.505
+        ph1 += 2.0 * math.pi * f1 / SAMPLE_RATE
+        ph2 += 2.0 * math.pi * f2 / SAMPLE_RATE
+        voice = (
+            math.sin(ph1)
+            + 0.65 * math.sin(ph2)
+            + 0.40 * math.sin(ph1 * 3.0)
+            + 0.25 * math.sin(ph1 * 4.5)
+        )
+        growl = math.tanh(voice * 1.75) * (0.65 + 0.35 * math.sin(2.0 * math.pi * 28.0 * t))
+        out[i] = math.tanh((growl * 0.92 + rumble[i] * 0.85 + snarl[i] * 0.35) * env * 1.25)
+    _write_wav("dragon_roar.wav", out, 0.78)
+
+
+def gen_water_eruption() -> None:
+    """Massive 14m river waterspout explosion when the Dragon bursts skyward from North Harbor."""
+    dur = 1.80
+    n = int(SAMPLE_RATE * dur)
+    raw_noise = _make_noise(n, 8821)
+    sub_boom = _one_pole_lp(raw_noise, 180.0)
+    spray = _one_pole_lp(raw_noise, 2600.0)
+    out = [0.0] * n
+    for i in range(n):
+        t = i / SAMPLE_RATE
+        boom_env = _envelope(t, 0.02, 0.95, 2.0)
+        spray_env = _envelope(t, 0.09, dur, 1.25)
+        f_sub = 92.0 * math.exp(-t * 2.8) + 34.0
+        boom = (math.sin(2.0 * math.pi * f_sub * t) * 1.05 + sub_boom[i] * 1.35) * boom_env
+        whoosh = (spray[i] * (0.65 + 0.35 * math.sin(2.0 * math.pi * 6.0 * t))) * spray_env
+        shimmer = math.sin(2.0 * math.pi * (420.0 + 360.0 * (t / dur)) * t) * _envelope(t, 0.15, 1.30, 1.9) * 0.22
+        out[i] = math.tanh((boom + whoosh * 0.85 + shimmer) * 1.15)
+    _write_wav("water_eruption.wav", out, 0.76)
+
+
+def gen_tidal_wave() -> None:
+    """Sweeping surging river wave & foam crash for Twin Tsunami Rings and Tail Tidal Whip."""
+    dur = 1.05
+    n = int(SAMPLE_RATE * dur)
+    raw_noise = _make_noise(n, 9137)
+    surf = _one_pole_lp(raw_noise, 1450.0)
+    deep = _one_pole_lp(raw_noise, 240.0)
+    out = [0.0] * n
+    for i in range(n):
+        t = i / SAMPLE_RATE
+        swell = math.sin(math.pi * min(1.0, t / dur)) ** 0.75
+        tone = math.sin(2.0 * math.pi * (175.0 - 95.0 * (t / dur)) * t) * 0.45
+        out[i] = math.tanh((surf[i] * 0.95 + deep[i] * 1.15 + tone) * swell * 1.2)
+    _write_wav("tidal_wave.wav", out, 0.70)
+
+
+def gen_thunder_strike() -> None:
+    """Crisp storm-lightning crack followed by rolling river-valley thunderclap."""
+    dur = 1.35
+    n = int(SAMPLE_RATE * dur)
+    raw_noise = _make_noise(n, 6451)
+    crack = _one_pole_lp(raw_noise, 5200.0)
+    roll = _one_pole_lp(raw_noise, 220.0)
+    out = [0.0] * n
+    for i in range(n):
+        t = i / SAMPLE_RATE
+        c_env = _envelope(t, 0.002, 0.26, 3.2)
+        r_env = _envelope(t, 0.04, dur, 1.45)
+        zap = math.sin(2.0 * math.pi * (1800.0 * math.exp(-t * 14.0) + 95.0) * t) * c_env * 0.55
+        out[i] = math.tanh((crack[i] * c_env * 1.35 + roll[i] * r_env * 1.45 + zap) * 1.18)
+    _write_wav("thunder_strike.wav", out, 0.76)
+
+
+def gen_oar_splash() -> None:
+    """Gentle wooden Jiangnan sampan oar dip & canal water ripple."""
+    dur = 0.48
+    n = int(SAMPLE_RATE * dur)
+    raw_noise = _make_noise(n, 5107)
+    splash = _one_pole_lp(raw_noise, 1650.0)
+    out = [0.0] * n
+    for i in range(n):
+        t = i / SAMPLE_RATE
+        env = _envelope(t, 0.015, dur, 1.9)
+        plop = math.sin(2.0 * math.pi * (240.0 + 380.0 * math.exp(-t * 16.0)) * t) * _envelope(t, 0.004, 0.16, 2.2)
+        out[i] = math.tanh((splash[i] * 0.75 * env + plop * 0.55) * 1.1)
+    _write_wav("oar_splash.wav", out, 0.52)
+
+
 def main() -> None:
     gen_hit_correct()
     gen_hit_wrong()
@@ -936,7 +1033,12 @@ def main() -> None:
     gen_reis_shotgun_blast()
     gen_gramophone_chord()
     gen_dam_artillery_siren()
-    print("Generated 43 procedural SFX files in", OUT_DIR)
+    gen_dragon_roar()
+    gen_water_eruption()
+    gen_tidal_wave()
+    gen_thunder_strike()
+    gen_oar_splash()
+    print("Generated 48 procedural SFX files in", OUT_DIR)
 
 
 if __name__ == "__main__":

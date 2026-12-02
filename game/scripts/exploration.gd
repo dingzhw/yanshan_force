@@ -8,14 +8,55 @@ const SECRET_EVENT_IDS = ["intel_container", "intel_cleft", "intel_cave", "intel
 const HERITAGE_IDS = ["cliff_inscription", "cave_mural", "cave_hearth"]
 const AHSARAH_EXPLORE_IDS = ["ahsarah_oasis", "ahsarah_cement", "ahsarah_bazaar", "ahsarah_substation", "ahsarah_fortress", "ahsarah_dam"]
 const JINGTANG_EXPLORE_IDS = ["jingtang_gate", "jingtang_classroom", "jingtang_garden", "jingtang_bleachers"]
+const CHENGZHUANG_EXPLORE_IDS = ["cz_ferry", "cz_granary", "cz_waterwheel", "cz_teahouse", "cz_lockgate", "cz_dragon_pier"]
 const SPELL_CHALLENGE_IDS = [
 	"english", "intel_container", "intel_cleft", "intel_cave", "intel_roof",
 	"recon_radio", "airdrop_beacon", "cliff_inscription", "cave_mural", "cave_hearth",
 	"dimensional_rift",
 	"ahsarah_oasis", "ahsarah_cement", "ahsarah_bazaar", "ahsarah_substation", "ahsarah_fortress", "ahsarah_dam",
-	"jingtang_gate", "jingtang_classroom", "jingtang_garden", "jingtang_bleachers"
+	"jingtang_gate", "jingtang_classroom", "jingtang_garden", "jingtang_bleachers",
+	"cz_ferry", "cz_granary", "cz_waterwheel", "cz_teahouse", "cz_lockgate", "cz_dragon_pier"
 ]
-const DEEP_REWARD_IDS = ["cave_hearth", "cave_mural", "airdrop_beacon", "ahsarah_fortress", "ahsarah_dam", "jingtang_classroom"]
+const DEEP_REWARD_IDS = ["cave_hearth", "cave_mural", "airdrop_beacon", "ahsarah_fortress", "ahsarah_dam", "jingtang_classroom", "cz_granary", "cz_dragon_pier"]
+
+const CHENGZHUANG_LORE_SPECS := {
+	"cz_ferry": {
+		"title": "南岸古渡 · 诚庄乌篷漕运志",
+		"lore": "【诚庄水乡碑刻】诚庄村地处水网交汇处，自古靠乌篷船与大粮仓维系江南百里漕运。南岸老街白墙黛瓦、垂柳拂岸，老船工周伯在此撑篙四十载，最熟稔各条运河与桥道。",
+		"reward_score": 25,
+		"reward_title": "古渡船票纪念匣"
+	},
+	"cz_granary": {
+		"title": "诚庄大粮仓 · 贡米秘库铭牌",
+		"lore": "【诚庄大粮仓档案】粮仓建于水港中心岛，青石为基、南北双拱贯通，方便东西码头同时装卸稻谷。唯有先修复西岸古水车磨坊，才能启动粮仓内隐藏的「诚庄贡米玉匣」秘库！",
+		"reward_score": 35,
+		"reward_title": "贡米仓验粮签"
+	},
+	"cz_waterwheel": {
+		"title": "西岸古水车 · 稻田引水农谚",
+		"lore": "【诚庄农谚竹牌】「水车吱呀转，白鹭落青田；荷花开十里，丰年满稻船。」西岸镜面水稻田与荷塘栖息着白鹭、锦鲤、溪蟹与彩蝶，水车一旦复流，整片稻田便重现勃勃生机！",
+		"reward_score": 30,
+		"reward_title": "水车木工图卷"
+	},
+	"cz_teahouse": {
+		"title": "东岸水边茶肆 · 船工听雨录",
+		"lore": "【东岸茶肆木牌】过往船老大总爱在东岸茶肆歇脚，品青花酒坛陈酿，议论雾隐水匪近来潜伏在码头与船坞的动向。茶肆正北即是通往东岸古船闸与造船坞的青石道。",
+		"reward_score": 30,
+		"reward_title": "水乡茶肆茶票"
+	},
+	"cz_lockgate": {
+		"title": "东岸古船闸 · 漕运捷径水文志",
+		"lore": "【东岸古船闸石刻】明清先人巧筑双墩木闸以调蓄运河水位。破译船闸三道英语口令即可升起沉重闸板、直接激活【东岸船闸捷径撤离点】——从北港龙潭撤离路程缩短一半！",
+		"reward_score": 35,
+		"reward_title": "古船闸铜匙牌"
+	},
+	"cz_dragon_pier": {
+		"title": "盘龙古渡 · 沧澜镇水真龙传说",
+		"lore": "【盘龙石柱铭文】相传百年前水患肆虐，一尊青翠金甲的「沧澜镇水真龙」潜居北港深潭护佑诚庄风调雨顺。如今雾隐帮扰乱水脉，唯有以精准英语击碎环绕龙身的神字，方能平息龙威！",
+		"reward_score": 45,
+		"reward_title": "盘龙渡镇水拓片"
+	}
+}
 
 const JINGTANG_LORE_SPECS := {
 	"jingtang_gate": {
@@ -154,7 +195,15 @@ func rebuild_for_map():
 		stockade_root = null
 	gate_plaque = null
 
-	if game.is_jingtang_map():
+	if game.is_chengzhuang_map():
+		var cl = game.active_layout
+		_mark("cz_ferry", cl.LORE_SOUTH_FERRY, "南岸古渡 · 诚庄乌篷漕运志", Color("66f2dc"))
+		_mark("cz_granary", cl.LORE_GRANARY, "诚庄大粮仓 · 贡米秘库铭牌", Color("ffd97d"))
+		_mark("cz_waterwheel", cl.LORE_WATERWHEEL, "西岸古水车 · 稻田引水农谚", Color("8ef5b4"))
+		_mark("cz_teahouse", cl.LORE_TEAHOUSE, "东岸水边茶肆 · 船工听雨录", Color("ffb878"))
+		_mark("cz_lockgate", cl.LORE_LOCKGATE, "东岸古船闸 · 漕运捷径水文志", Color("ffd15c"))
+		_mark("cz_dragon_pier", cl.LORE_DRAGON_PIER, "盘龙古渡 · 沧澜镇水真龙传说", Color("48e8ff"))
+	elif game.is_jingtang_map():
 		var jl = game.active_layout
 		_mark("jingtang_gate", jl.INTEL_GATE, "校前街 · 八间商铺与校园导览", Color("ffb25c"))
 		_mark("jingtang_classroom", jl.INTEL_CLASSROOM, "一楼大厅 · 校训荣誉墙导览", Color("8ef5c8"))
@@ -681,6 +730,9 @@ func reset():
 	for jid in JINGTANG_EXPLORE_IDS:
 		states[jid] = false
 		states[jid + "_claimed"] = false
+	for cid in CHENGZHUANG_EXPLORE_IDS:
+		states[cid] = false
+		states[cid + "_claimed"] = false
 	revealed_secrets = {}
 	radar_scan_active = false
 	busy = false
@@ -737,6 +789,17 @@ func reset():
 			"reward_title": str(jspec.reward_title),
 		}
 		current_lore_snippets[jid] = str(jspec.lore)
+	for cid in CHENGZHUANG_EXPLORE_IDS:
+		var cspec: Dictionary = CHENGZHUANG_LORE_SPECS[cid]
+		current_items[cid] = {
+			"title": str(cspec.title),
+			"question": str(cspec.lore),
+			"explanation": "水乡文史考证完成！已记录进诚庄村河港手账并领取水乡补给。",
+			"source": "诚庄村河港 · 175词教材随机拼写",
+			"reward_score": int(cspec.reward_score),
+			"reward_title": str(cspec.reward_title),
+		}
+		current_lore_snippets[cid] = str(cspec.lore)
 	_pick_random_spell_words()
 	if is_instance_valid(overlay):
 		overlay.hide()
@@ -767,7 +830,8 @@ func safe() -> bool:
 	var cipher_busy = is_instance_valid(game.cipher_terminal) and game.cipher_terminal.busy
 	var ranger_busy = is_instance_valid(game.rangers) and game.rangers.busy
 	var loot_box_busy = is_instance_valid(game.loot_container_ui) and game.loot_container_ui.busy
-	return busy or cipher_busy or ranger_busy or loot_box_busy or grace > 0 or game.player.position.distance_to(game.exit_position) < 4.7
+	var ext_dist: float = game.active_extraction_distance() if game.has_method("active_extraction_distance") else game.player.position.distance_to(game.exit_position)
+	return busy or cipher_busy or ranger_busy or loot_box_busy or grace > 0 or ext_dist < 4.7
 
 func update(delta: float):
 	grace = maxf(0, grace - delta)
@@ -1001,6 +1065,13 @@ func _complete_solved_node(id: String, lead_prefix: String):
 		game.play_sfx("boss_phase", -8)
 		if game.has_method("unlock_ahsarah_map"):
 			game.unlock_ahsarah_map("dimensional_rift")
+	elif first_solve and id in CHENGZHUANG_EXPLORE_IDS:
+		var c_pts := int(item.get("reward_score", 30))
+		game.rules.score += c_pts
+		game.play_sfx("cipher_unlock", -10)
+		game._notice("✦ 考证诚庄水乡河港档案！获得 +%d 撤离积分与随机水乡补给！" % c_pts, Color("66f5dc"))
+		if is_instance_valid(game.chengzhuang_events):
+			game.chengzhuang_events.on_explore_solved(id)
 	elif first_solve and id in JINGTANG_EXPLORE_IDS:
 		var j_pts := int(item.get("reward_score", 30))
 		game.rules.score += j_pts
@@ -1131,6 +1202,12 @@ func is_secret_revealed(secret_key: String) -> bool:
 	return radar_scan_active or bool(revealed_secrets.get(secret_key, false))
 
 func status_text() -> String:
+	if is_instance_valid(game) and game.is_chengzhuang_map():
+		var cc := 0
+		for cid in CHENGZHUANG_EXPLORE_IDS:
+			if bool(states.get(cid, false)):
+				cc += 1
+		return "水乡档案 %d/%d" % [cc, CHENGZHUANG_EXPLORE_IDS.size()]
 	if is_instance_valid(game) and game.is_jingtang_map():
 		var jc := 0
 		for jid in JINGTANG_EXPLORE_IDS:

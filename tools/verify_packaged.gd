@@ -29,9 +29,9 @@ func run():
 	verify(pro_scene is PackedScene, "standalone PCK loads prologue_chapter.tscn as valid PackedScene")
 	verify(bool(ProjectSettings.get_setting("audio/general/text_to_speech", false)), "exported project enables audio/general/text_to_speech for OS TTS fallback")
 
-	# Full 341/341 offline voice OGG existence AND real AudioStream decode verification!
+	# Full 347/347 offline voice OGG existence AND real AudioStream decode verification!
 	var voice_manifest = JSON.parse_string(FileAccess.get_file_as_string("res://data/learning/voice_manifest.json"))
-	var voice_ok: bool = (voice_manifest is Dictionary and voice_manifest.get("entries") is Dictionary and voice_manifest.entries.size() >= 341)
+	var voice_ok: bool = (voice_manifest is Dictionary and voice_manifest.get("entries") is Dictionary and voice_manifest.entries.size() >= 347)
 	var missing_ogg: int = 0
 	var decode_failed_ogg: int = 0
 	var decoded_ogg_count: int = 0
@@ -80,8 +80,8 @@ func run():
 			missing_col_mesh += 1
 		if loot_ui_cls.load_collectible_icon(aid) == null:
 			missing_col_icon += 1
-	verify(art_ids.size() == 114 and ResourceLoader.exists("res://assets/slice/v072_collectibles.glb") and ResourceLoader.exists("res://assets/slice/v086_collectibles.glb") and ResourceLoader.exists("res://assets/slice/v090_ahsarah_collectibles.glb") and missing_col_mesh == 0, "standalone PCK contains all 114 sculpted PBR collectible meshes across v072+v086+v090_ahsarah_collectibles.glb")
-	verify(art_ids.size() == 114 and missing_col_icon == 0, "standalone PCK contains all 114 studio-rendered collectible 2D icons")
+	verify(art_ids.size() == 120 and ResourceLoader.exists("res://assets/slice/v072_collectibles.glb") and ResourceLoader.exists("res://assets/slice/v086_collectibles.glb") and ResourceLoader.exists("res://assets/slice/v090_ahsarah_collectibles.glb") and ResourceLoader.exists("res://assets/slice/v010_chengzhuang_collectibles.glb") and missing_col_mesh == 0, "standalone PCK contains all 120 sculpted PBR collectible meshes across v072+v086+v090+v010_chengzhuang_collectibles.glb")
+	verify(art_ids.size() == 120 and missing_col_icon == 0, "standalone PCK contains all 120 studio-rendered collectible 2D icons")
 	for name in ["rifle", "crate", "rock_0", "rock_1", "rock_2", "rock_3", "rock_4", "rock_5"]:
 		verify(ResourceLoader.exists("res://assets/slice/" + name + ".glb"), "packaged model " + name)
 	for name in ["ground_color", "ground_normal", "tree_bark", "tree_needles", "tree_alpha"]:
@@ -493,7 +493,7 @@ func run():
 	var v0996_final_ok: bool = (
 		shared_tex_loaded >= 25
 		and dedup_glbs_ok and dedup_tex_slots >= 20
-		and main_inst_p != null and String(main_inst_p.VERSION) == "0.10.0_dev2"
+		and main_inst_p != null and String(main_inst_p.VERSION) == "0.10.0_dev3"
 		and int(main_inst_p.SAVE_SLOT_COUNT) == 3
 		and main_inst_p.has_method("switch_save_slot")
 		and main_inst_p.has_method("get_save_slot_summary")
@@ -648,6 +648,59 @@ func run():
 			)
 			bi10.free()
 	verify(jt_boss_ok, "standalone PCK includes v0.10.0_dev2 Giant Female Mecha Boss '天空圣斗士' GLB (7 skeletal anims) + 1:1 studio portrait")
+
+	# v0.10.0_dev3 Chengzhuang Village River Port (SEC-01C), 3-Tier Extreme Mode & 26m 36-Bone Azure River Dragon Boss!
+	var cz_scripts_ok: bool = (
+		ResourceLoader.exists("res://scripts/chengzhuang_layout.gd")
+		and ResourceLoader.exists("res://scripts/chengzhuang_world.gd")
+		and ResourceLoader.exists("res://scripts/chengzhuang_events.gd")
+		and ResourceLoader.exists("res://scripts/dragon_boss.gd")
+	)
+	var cz_port_ok := false
+	if ResourceLoader.exists("res://assets/slice/v010_chengzhuang_port.glb"):
+		var czp = load("res://assets/slice/v010_chengzhuang_port.glb")
+		if czp is PackedScene:
+			var czi: Node = czp.instantiate()
+			cz_port_ok = (
+				czi.find_child("cz_granary_hall", true, false) != null
+				and czi.find_child("cz_waterwheel_mill", true, false) != null
+				and czi.find_child("cz_waterwheel", true, false) != null
+				and czi.find_child("cz_canal_lock_gate", true, false) != null
+				and czi.find_child("cz_dragon_lantern_pavilion", true, false) != null
+				and czi.find_child("cz_sampan_boat", true, false) != null
+			)
+			czi.free()
+	var cz_zhou_ok := false
+	if ResourceLoader.exists("res://assets/slice/npc_boatman_zhou.glb"):
+		var zp = load("res://assets/slice/npc_boatman_zhou.glb")
+		if zp is PackedScene:
+			var zi: Node = zp.instantiate()
+			var zsk := zi.find_child("Skeleton3D", true, false) as Skeleton3D
+			var zap := zi.find_child("AnimationPlayer", true, false) as AnimationPlayer
+			cz_zhou_ok = (zsk != null and zsk.get_bone_count() >= 10 and zap != null and zap.get_animation_list().size() >= 2)
+			zi.free()
+	verify(cz_scripts_ok and cz_port_ok and cz_zhou_ok, "standalone PCK includes v0.10.0_dev3 Chengzhuang River Port scripts, 23-asset water-town GLB & grounded Boatman Zhou NPC GLB")
+
+	var cz_dragon_ok := false
+	if ResourceLoader.exists("res://assets/slice/v010_boss_river_dragon.glb") and (load("res://assets/portraits/river_dragon.png") is Texture2D):
+		var dp10 = load("res://assets/slice/v010_boss_river_dragon.glb")
+		if dp10 is PackedScene:
+			var di10: Node = dp10.instantiate()
+			var dsk := di10.find_child("Skeleton3D", true, false) as Skeleton3D
+			var dap := di10.find_child("AnimationPlayer", true, false) as AnimationPlayer
+			cz_dragon_ok = (
+				dsk != null and dsk.get_bone_count() >= 30
+				and dap != null and dap.get_animation_list().size() >= 7
+			)
+			di10.free()
+	var cz_sfx_ok: bool = (
+		ResourceLoader.exists("res://assets/sfx/dragon_roar.wav")
+		and ResourceLoader.exists("res://assets/sfx/water_eruption.wav")
+		and ResourceLoader.exists("res://assets/sfx/tidal_wave.wav")
+		and ResourceLoader.exists("res://assets/sfx/thunder_strike.wav")
+		and ResourceLoader.exists("res://assets/sfx/oar_splash.wav")
+	)
+	verify(cz_dragon_ok and cz_sfx_ok, "standalone PCK includes v0.10.0_dev3 36-bone Azure River Dragon Boss GLB (7 clips), 1:1 Cycles portrait & 5 Dragon/Water WAV SFX")
 	verify(int(ProjectSettings.get_setting("threading/worker_pool/max_threads", -1)) == 1, "standalone PCK pins threading/worker_pool/max_threads=1 to prevent Chinese-Windows CP936 glslang msvcrt setlocale 0xc0000374 startup crash")
 	verify(FileAccess.file_exists("res://licenses/Slice-CC0-sources.txt") and FileAccess.file_exists("res://licenses/Quaternius-UAL-CC0.txt") and FileAccess.file_exists("res://licenses/KayKit-Animations-CC0.txt"), "standalone PCK carries full source and CC0 character/animation license notices")
 	verify(not FileAccess.file_exists("res://tests/smoke.gd"), "development tests excluded from distribution")

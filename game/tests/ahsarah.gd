@@ -38,7 +38,7 @@ func run():
 	await frames(4)
 
 	# 1. Fresh save strictly locks Ahsarah Fortress until unlocked via Yanxia Cave or Settings toggle
-	verify(game.VERSION == "0.10.0_dev2" and game.active_map_id == "yanshan", "v0.10.0_dev2 boots cleanly on Yanshan Base")
+	verify(game.VERSION == "0.10.0_dev3" and game.active_map_id == "yanshan", "v0.10.0_dev3 boots cleanly on Yanshan Base")
 	verify(game.rules.is_map_unlocked("yanshan") and not game.rules.is_map_unlocked("ahsarah"), "Ahsarah Fortress starts locked on a clean save")
 	verify(not game.switch_map("ahsarah"), "switch_map('ahsarah') cleanly refuses while locked")
 	verify(is_instance_valid(game.landscape) and is_instance_valid(game.landscape.dimensional_rift_node), "Yanxia Ancient Cave mounts sculpted Dimensional Rift Wall ('次元石壁') behind skylight")
@@ -134,7 +134,7 @@ func run():
 			ah_assets_ok = false
 		if not game.has_english_voice(str(meta.get("en", ""))):
 			ah_assets_ok = false
-	verify(ah_assets_ok and game.Rules.total_catalog_count() == 114, "All 6 Ahsarah flagship collectibles have 3D PBR meshes, 256x256 studio icons & offline English voice (total 114)")
+	verify(ah_assets_ok and game.Rules.total_catalog_count() == 120, "All 6 Ahsarah flagship collectibles have 3D PBR meshes, 256x256 studio icons & offline English voice (total 120)")
 
 	# Strict pyramid verification on Ahsarah (Normal crate_t3 vs Confidential crate_t3)
 	var ah_red_seen := 0
@@ -258,7 +258,7 @@ func run():
 		if df.anim == null or df.vis.find_child("Skeleton3D", true, false) == null:
 			desert_rigs_ok = false
 	var desert_tts_ok: bool = (
-		game.voice_manifest.size() == 341
+		game.voice_manifest.size() == 347
 		and bool(game.has_english_voice("fennec fox"))
 		and bool(game.has_english_voice("camel"))
 		and bool(game.has_english_voice("desert falcon"))
@@ -269,7 +269,7 @@ func run():
 		if int(ya.area.collision_layer) != 0:
 			ys_collision_zero = false
 			break
-	verify(desert_rigs_ok and seen_dkinds.size() == 4 and desert_tts_ok and ys_collision_zero, "All 4 desert species have Skeleton3D+AnimationPlayer, all 341 offline voice clips load, and Yanshan critters have 0 hitbox leakage")
+	verify(desert_rigs_ok and seen_dkinds.size() == 4 and desert_tts_ok and ys_collision_zero, "All 4 desert species have Skeleton3D+AnimationPlayer, all 347 offline voice clips load, and Yanshan critters have 0 hitbox leakage")
 
 	# 8f. v0.9.1 30 Achievements & 16 Weapon Charms (Equipping all 3 new Ahsarah 3D weapon charms on rifle!)
 	game.wildlife._record_desert_species_discovery("fennec", "Fennec Fox", "荒漠耳廓狐", "fennec fox", false)
@@ -500,7 +500,7 @@ func run():
 	game.war_map.select_landmark("jingtang_school")
 	verify(game.selected_landmark_id == "jingtang_school" and game.active_map_id == "jingtang" and game.confidential_button.visible and not game.start_button.visible and not game.practice_button.visible, "v0.10.0_dev2: Selecting SEC-01B Jingtang Primary School exposes Confidential-Only deploy with zero Normal Mode")
 	game.war_map.select_landmark("chengzhuang_port")
-	verify(game.selected_landmark_id == "chengzhuang_port" and game.deploy_back_btn.visible and not game.start_button.visible, "v0.9.6: Selecting locked placeholder landmark shows coming-soon brief and return button")
+	verify(game.selected_landmark_id == "chengzhuang_port" and game.active_map_id == "chengzhuang" and game.start_button.visible and game.confidential_button.visible and game.extreme_button.visible, "v0.10.0_dev3: Selecting SEC-01C Chengzhuang River Port exposes 3-Tier deploy (20m Normal / 30m Conf / 45m Extreme)")
 	game.switch_map("yanshan")
 	game._select_nav_theater("ahsarah")
 	await frames(2)

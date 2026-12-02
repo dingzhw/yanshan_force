@@ -7,8 +7,14 @@ const EXTRACTION_SCORE = 420
 const CONFIDENTIAL_EXTRACTION_SCORE = 520
 const EXTRACTION_SCORE_AHSARAH = 450
 const CONFIDENTIAL_EXTRACTION_SCORE_AHSARAH = 580
+const EXTRACTION_SCORE_CHENGZHUANG = 520
+const CONFIDENTIAL_EXTRACTION_SCORE_CHENGZHUANG = 680
+const EXTREME_EXTRACTION_SCORE_CHENGZHUANG = 900
 const NORMAL_RUN_SECONDS = 900.0
 const CONFIDENTIAL_RUN_SECONDS = 1200.0
+const CHENGZHUANG_NORMAL_RUN_SECONDS = 1200.0
+const CHENGZHUANG_CONFIDENTIAL_RUN_SECONDS = 1800.0
+const CHENGZHUANG_EXTREME_RUN_SECONDS = 2700.0
 const REQUIRED_OUTPOSTS = 3
 const EXTRACTION_SECONDS = 5.0
 const BASE_ANSWER_SCORE = 15
@@ -20,8 +26,11 @@ const SUPPLY_PERFECT_SCORE = 10
 const CIPHER_PERFECT_SCORE = 25
 const NORMAL_HIT_SCALE = 0.50
 const NORMAL_EXTRACT_ACCURACY = 0.60
+const CHENGZHUANG_NORMAL_ACCURACY = 0.65
 const CONFIDENTIAL_EXTRACT_ACCURACY = 0.80
+const EXTREME_EXTRACT_ACCURACY = 0.88
 const CONFIDENTIAL_VALUE_MULT = 1.35
+const EXTREME_VALUE_MULT = 1.85
 const CONFIDENTIAL_CRATE_BONUS = 0.12
 
 const SAFE_BOX_SLOTS = 2
@@ -74,6 +83,15 @@ const AHSARAH_LOOT_TITLES = [
 	"军阀古董留声机",
 	"曼德尔加密砖",
 	"非洲之心"
+]
+
+const CHENGZHUANG_LOOT_TITLES = [
+	"水乡竹编鱼篓",
+	"漕运黄铜船铃",
+	"江南青花酒坛",
+	"诚庄贡米玉匣",
+	"乌篷雕花船模",
+	"沧澜龙珠·镇水御印"
 ]
 
 const CULTURAL_NOTES = {
@@ -251,7 +269,8 @@ const LOOT_TABLE = {
 		{"title": "嘉定竹雕笔筒", "en": "Carved Brush Pot", "value": 98, "rarity": 3, "grid": "1×2", "icon": "bamboo_carving", "lore": "包浆温润、高浮雕松石高士图的江南文房竹笔筒。"},
 		{"title": "白玉兰花簪", "en": "White Jade Hairpin", "value": 104, "rarity": 3, "grid": "1×2", "icon": "jade_hairpin", "lore": "羊脂白玉圆雕玉兰含苞、镶银缀翠珠的江南古簪。"},
 		{"title": "太阳能信标器", "en": "Solar Rescue Beacon", "value": 110, "rarity": 3, "grid": "1×2", "icon": "solar_beacon", "lore": "可折叠双翼光伏板与琥珀频闪灯构成的野外救援信标。"},
-		{"title": "日晷罗盘仪", "en": "Brass Sundial Compass", "value": 118, "rarity": 3, "grid": "1×1", "icon": "compass_sundial", "lore": "翻盖赤道式黄铜便携日晷罗盘，观日辨时兼定方位。"}
+		{"title": "日晷罗盘仪", "en": "Brass Sundial Compass", "value": 118, "rarity": 3, "grid": "1×1", "icon": "compass_sundial", "lore": "翻盖赤道式黄铜便携日晷罗盘，观日辨时兼定方位。"},
+		{"title": "水乡竹编鱼篓", "en": "Bamboo Fish Basket", "value": 120, "rarity": 3, "grid": "1×2", "icon": "cz_fish_basket", "lore": "【诚庄水乡】老船工用江南老篾细编的束口竹鱼篓，还带着运河苇叶清气。"}
 	],
 	4: [
 		{"title": "无人机核心芯片", "en": "Drone AI Chip", "value": 145, "rarity": 4, "grid": "1×1", "icon": "chip", "lore": "迅捷侦察机搭载的高算力飞控与词库阵列芯片。"},
@@ -269,7 +288,8 @@ const LOOT_TABLE = {
 		{"title": "青铜三足小鼎", "en": "Bronze Tripod Ding", "value": 168, "rarity": 4, "grid": "2×2", "icon": "bronze_ding", "lore": "双耳高耸、绿锈饕餮纹清晰的先秦遗韵青铜小鼎。"},
 		{"title": "剔红雕漆圆盒", "en": "Cinnabar Lacquer Box", "value": 178, "rarity": 4, "grid": "2×2", "icon": "cinnabar_box", "lore": "层层朱漆高浮雕牡丹缠枝纹的江南剔红珍盒。"},
 		{"title": "青花将军罐", "en": "Blue White Ginger Jar", "value": 186, "rarity": 4, "grid": "2×2", "icon": "blue_white_jar", "lore": "宝珠顶盖、青花釉色沉稳明艳的明清式将军罐。"},
-		{"title": "侦察四旋翼机", "en": "Recon Micro Drone", "value": 196, "rarity": 4, "grid": "2×2", "icon": "tactical_drone", "lore": "碳纤维涵道护翼、带三轴云台的高隐蔽微型侦察机。"}
+		{"title": "侦察四旋翼机", "en": "Recon Micro Drone", "value": 196, "rarity": 4, "grid": "2×2", "icon": "tactical_drone", "lore": "碳纤维涵道护翼、带三轴云台的高隐蔽微型侦察机。"},
+		{"title": "漕运黄铜船铃", "en": "Canal Brass Bell", "value": 230, "rarity": 4, "grid": "1×2", "icon": "cz_ship_bell", "lore": "【诚庄河港】昔日诚庄老码头起航鸣响的精铸黄铜船铃，叩之清越回荡水巷。"}
 	],
 	5: [
 		{"title": "海兽葡萄错银铜镜", "en": "Silver Inlaid Mirror", "value": 215, "rarity": 5, "grid": "2×2", "icon": "bronze_mirror", "lore": "【珍品·小金】唐代瑞兽葡萄纹错银青铜古镜，红木托架保存完好。"},
@@ -285,7 +305,9 @@ const LOOT_TABLE = {
 		{"title": "紫檀象棋匣", "en": "Rosewood Chess Set", "value": 278, "rarity": 5, "grid": "2×2", "icon": "ivory_chess", "lore": "【珍品·小金】小叶紫檀折叠棋盘，内藏牙白与翠玉精雕楚汉棋子。"},
 		{"title": "军用战术平板", "en": "Tactical Field Tablet", "value": 292, "rarity": 5, "grid": "2×2", "icon": "encrypted_tablet", "lore": "【珍品·小金】全天候防震装甲平板，实时解算烟山三维地形等高线。"},
 		{"title": "赤枭青铜猎徽", "en": "Fiery Owl Crest", "value": 268, "rarity": 5, "grid": "1×2", "icon": "fiery_owl_crest", "lore": "【珍品·小金·阿萨拉】阿萨拉行政堡垒首领「赤枭·赛伊德」部族信物，青铜展翼赤枭镶红宝石双目。"},
-		{"title": "巴克什鎏金油灯", "en": "Brakkesh Brass Lamp", "value": 248, "rarity": 5, "grid": "2×2", "icon": "brakkesh_brass_lamp", "lore": "【珍品·小金·阿萨拉】北非巴克什古城匠人锤揲的弯曲长嘴鎏金宫灯，颈环嵌有璀璨绿松石。"}
+		{"title": "巴克什鎏金油灯", "en": "Brakkesh Brass Lamp", "value": 248, "rarity": 5, "grid": "2×2", "icon": "brakkesh_brass_lamp", "lore": "【珍品·小金·阿萨拉】北非巴克什古城匠人锤揲的弯曲长嘴鎏金宫灯，颈环嵌有璀璨绿松石。"},
+		{"title": "江南青花酒坛", "en": "Blue-and-White Wine Jar", "value": 390, "rarity": 5, "grid": "2×2", "icon": "cz_wine_jar", "lore": "【珍品·小金·诚庄】诚庄老街酒坊封存的缠枝莲青花大酒坛，红绸泥封完好。"},
+		{"title": "诚庄贡米玉匣", "en": "Tribute Rice Jade Box", "value": 410, "rarity": 5, "grid": "2×2", "icon": "cz_grain_box", "lore": "【珍品·小金·诚庄】大粮仓珍藏的楠木嵌玉贡米礼匣，见证江南鱼米之乡丰饶。"}
 	],
 	6: [
 		{"title": "烟山古铜虎符", "en": "Bronze Tiger Tally", "value": 340, "rarity": 6, "grid": "1×2", "icon": "tally", "lore": "【传说·大金】错金铭文古铜兵符，印证烟山古道昔日戍守历史。"},
@@ -300,7 +322,8 @@ const LOOT_TABLE = {
 		{"title": "青绿山水手卷", "en": "Qinglu Landscape Scroll", "value": 448, "rarity": 6, "grid": "2×2", "icon": "landscape_scroll", "lore": "【传说·大金】玉轴锦裱、绘尽烟山云海叠嶂的青绿设色山水长卷。"},
 		{"title": "浑天仪模型", "en": "Bronze Armillary Sphere", "value": 480, "rarity": 6, "grid": "2×2", "icon": "armillary_sphere", "lore": "【传说·大金】四龙柱托起赤黄道交错金环的精工古代天文仪。"},
 		{"title": "阿萨拉王室金杯", "en": "Ahsarah Royal Chalice", "value": 475, "rarity": 6, "grid": "2×2", "icon": "ahsarah_royal_chalice", "lore": "【传说·大金·阿萨拉】北非古国马尔卡兹王室纯金礼杯，杯腰环嵌绿松石与红宝石。"},
-		{"title": "军阀古董留声机", "en": "Reis's Gramophone", "value": 445, "rarity": 6, "grid": "2×2", "icon": "reis_gramophone", "lore": "【传说·大金·阿萨拉】军阀雷斯私藏的核桃木黄铜喇叭古董留声机，唱盘犹存交响终曲。"}
+		{"title": "军阀古董留声机", "en": "Reis's Gramophone", "value": 445, "rarity": 6, "grid": "2×2", "icon": "reis_gramophone", "lore": "【传说·大金·阿萨拉】军阀雷斯私藏的核桃木黄铜喇叭古董留声机，唱盘犹存交响终曲。"},
+		{"title": "乌篷雕花船模", "en": "Carved Sampan Model", "value": 740, "rarity": 6, "grid": "2×3", "icon": "cz_sampan_model", "lore": "【传说·大金·诚庄】诚庄老船匠以小叶紫檀与乌木微缩精雕的江南乌篷船典藏船模，竹篷摇橹栩栩如生。"}
 	],
 	7: [
 		{"title": "越窑秘色青瓷盏", "en": "Secret Celadon Bowl", "value": 680, "rarity": 7, "grid": "2×2", "icon": "celadon", "lore": "【旷世·大红】如冰似玉、千峰翠色的唐宋越窑秘色贡瓷孤品！"},
@@ -313,7 +336,8 @@ const LOOT_TABLE = {
 		{"title": "传国和氏璧玉玺", "en": "Imperial Jade Seal", "value": 960, "rarity": 7, "grid": "2×2", "icon": "imperial_jade_seal", "lore": "【旷世·大红】羊脂白玉双龙盘钮系朱红金穗的镇国传世宝玺！"},
 		{"title": "烟山天穹全息棱镜", "en": "Yanshan Sky Prism", "value": 1120, "rarity": 7, "grid": "2×2", "icon": "quantum_prism", "lore": "【旷世·大红】三道鎏金陀螺环悬托红晶八面体的云顶天穹终极圣核！"},
 		{"title": "曼德尔加密砖", "en": "MandelBrick", "value": 1080, "rarity": 7, "grid": "2×2", "icon": "mandel_brick", "lore": "【旷世·大红·阿萨拉】哈夫克集团零号大坝最高机密量子加密棱块，全息青光流转！"},
-		{"title": "非洲之心", "en": "Heart of Africa", "value": 1180, "rarity": 7, "grid": "2×2", "icon": "heart_of_africa", "lore": "【旷世·大红·阿萨拉】深邃璀璨的多面切割赤红巨钻——阿萨拉堡垒至高无上的传说大红！"}
+		{"title": "非洲之心", "en": "Heart of Africa", "value": 1180, "rarity": 7, "grid": "2×2", "icon": "heart_of_africa", "lore": "【旷世·大红·阿萨拉】深邃璀璨的多面切割赤红巨钻——阿萨拉堡垒至高无上的传说大红！"},
+		{"title": "沧澜龙珠·镇水御印", "en": "Azure Dragon Pearl Seal", "value": 2280, "rarity": 7, "grid": "2×2", "icon": "cz_dragon_pearl_seal", "lore": "【至尊·大红·诚庄】盘绕青玉苍龙、内蕴流光龙珠的诚庄河港至高镇水宝印——攻克沧澜真龙的巅峰荣耀象征！"}
 	]
 }
 
@@ -459,14 +483,26 @@ func max_display_stand() -> int:
 	return 8 if "display_expand" in profile.owned else MAX_DISPLAY_STAND
 
 func extraction_score_required() -> int:
+	if active_map == "chengzhuang":
+		if is_extreme():
+			return EXTREME_EXTRACTION_SCORE_CHENGZHUANG
+		return CONFIDENTIAL_EXTRACTION_SCORE_CHENGZHUANG if is_confidential() else EXTRACTION_SCORE_CHENGZHUANG
 	if active_map == "ahsarah":
 		return CONFIDENTIAL_EXTRACTION_SCORE_AHSARAH if is_confidential() else EXTRACTION_SCORE_AHSARAH
 	return CONFIDENTIAL_EXTRACTION_SCORE if is_confidential() else EXTRACTION_SCORE
 
 func run_time_limit_seconds() -> float:
+	if active_map == "chengzhuang":
+		if is_extreme():
+			return CHENGZHUANG_EXTREME_RUN_SECONDS
+		return CHENGZHUANG_CONFIDENTIAL_RUN_SECONDS if is_confidential() else CHENGZHUANG_NORMAL_RUN_SECONDS
 	return CONFIDENTIAL_RUN_SECONDS if is_confidential() else NORMAL_RUN_SECONDS
 
 func required_outposts() -> int:
+	if active_map == "chengzhuang":
+		if is_extreme():
+			return 5
+		return 4 if is_confidential() else 3
 	return REQUIRED_OUTPOSTS
 
 func ensure_map_profile():
@@ -479,9 +515,13 @@ func is_confidential_only_map(map_id: String = "") -> bool:
 	var m := map_id if map_id != "" else active_map
 	return m == "jingtang"
 
+func supports_extreme_mode(map_id: String = "") -> bool:
+	var m := map_id if map_id != "" else active_map
+	return m == "chengzhuang"
+
 func is_map_unlocked(map_id: String) -> bool:
 	ensure_map_profile()
-	if map_id == "yanshan" or map_id == "jingtang":
+	if map_id == "yanshan" or map_id == "jingtang" or map_id == "chengzhuang":
 		return true
 	if map_id == "ahsarah":
 		return ("ahsarah" in profile["unlocked_maps"]) or bool(setting("unlock_ahsarah_preview", false))
@@ -507,12 +547,15 @@ func max_shield() -> int:
 	return 60 if "shield_core" in profile.owned else 30
 
 func starter_medkits() -> int:
-	return 3 if "medkit_pack" in profile.owned else 1
+	var base := 3 if "medkit_pack" in profile.owned else 1
+	return base + (1 if (active_map == "chengzhuang" and is_extreme()) else 0)
 
 func starter_reserve_ammo() -> int:
 	if not combat_mode:
 		return -1
 	var has_rig: bool = "tactical_rig" in profile.owned
+	if is_extreme():
+		return 30 if has_rig else 22
 	if is_confidential():
 		return 18 if has_rig else 12
 	return 24 if has_rig else 16
@@ -521,12 +564,14 @@ func max_reserve_ammo() -> int:
 	if not combat_mode:
 		return -1
 	var has_rig: bool = "tactical_rig" in profile.owned
+	if is_extreme():
+		return 72 if has_rig else 56
 	if is_confidential():
 		return 48 if has_rig else 36
 	return 60 if has_rig else 48
 
 func ground_ammo_gain() -> int:
-	return 6 if is_confidential() else 8
+	return 8 if is_extreme() else (6 if is_confidential() else 8)
 
 func ammo_crate_respawn_seconds() -> float:
 	return 150.0 if is_confidential() else 90.0
@@ -535,10 +580,12 @@ func melee_hits_to_kill() -> int:
 	return 10 if is_confidential() else 5
 
 func starter_grenades() -> int:
-	return 2 if "tactical_belt" in profile.owned else 1
+	var base := 2 if "tactical_belt" in profile.owned else 1
+	return base + (1 if (active_map == "chengzhuang" and is_extreme()) else 0)
 
 func starter_stims() -> int:
-	return 2 if "tactical_belt" in profile.owned else 1
+	var base := 2 if "tactical_belt" in profile.owned else 1
+	return base + (1 if (active_map == "chengzhuang" and is_extreme()) else 0)
 
 func ensure_equipped():
 	if not profile.has("equipped") or not (profile.equipped is Dictionary):
@@ -735,8 +782,11 @@ func set_setting(key: String, value):
 func level() -> int:
 	return 1 + int(profile.xp / 120)
 
+func is_extreme() -> bool:
+	return combat_mode and operation_tier == "extreme"
+
 func is_confidential() -> bool:
-	return combat_mode and operation_tier == "confidential"
+	return combat_mode and (operation_tier == "confidential" or operation_tier == "extreme")
 
 func can_loot() -> bool:
 	# v0.8.1 #15: Practice Range ('自由靶场') & Prologue have no field loot boxes
@@ -745,7 +795,13 @@ func can_loot() -> bool:
 func required_extract_accuracy() -> float:
 	if not combat_mode:
 		return 0.0
-	return CONFIDENTIAL_EXTRACT_ACCURACY if is_confidential() else NORMAL_EXTRACT_ACCURACY
+	if is_extreme():
+		return EXTREME_EXTRACT_ACCURACY
+	if is_confidential():
+		return CONFIDENTIAL_EXTRACT_ACCURACY
+	if active_map == "chengzhuang":
+		return CHENGZHUANG_NORMAL_ACCURACY
+	return NORMAL_EXTRACT_ACCURACY
 
 func accuracy_gate_met() -> bool:
 	if not combat_mode:
@@ -757,6 +813,8 @@ func mode_label() -> String:
 		return "烟山初行·序章"
 	if not combat_mode:
 		return "自由靶场"
+	if operation_tier == "extreme":
+		return "极限行动"
 	return "机密行动" if operation_tier == "confidential" else "普通行动"
 
 func migrate_legacy_items():
@@ -820,7 +878,14 @@ func start_run(as_combat = false, tier: String = "normal"):
 	phase = "active"
 	prologue_mode = (tier == "prologue")
 	combat_mode = as_combat and not prologue_mode
-	operation_tier = "prologue" if prologue_mode else ("confidential" if (combat_mode and tier == "confidential") else "normal")
+	if prologue_mode:
+		operation_tier = "prologue"
+	elif combat_mode and tier == "extreme":
+		operation_tier = "extreme"
+	elif combat_mode and tier == "confidential":
+		operation_tier = "confidential"
+	else:
+		operation_tier = "normal"
 	score = 0
 	correct = 0
 	answered = 0
@@ -1056,24 +1121,35 @@ func roll_item_by_rarity(rarity: int, ahsarah_bias: float = 0.58) -> Dictionary:
 	var clamped := clampi(rarity, 1, MAX_RARITY)
 	var list: Array = LOOT_TABLE[clamped]
 	var chosen_pool: Array = list
-	if clamped >= 5:
+	if clamped >= 3:
 		var ah_pool := []
+		var cz_pool := []
 		var ys_pool := []
 		for entry in list:
-			if str(entry.get("title", "")) in AHSARAH_LOOT_TITLES:
+			var t_str := str(entry.get("title", ""))
+			if t_str in AHSARAH_LOOT_TITLES:
 				ah_pool.append(entry)
+			elif t_str in CHENGZHUANG_LOOT_TITLES:
+				cz_pool.append(entry)
 			else:
 				ys_pool.append(entry)
 		if active_map == "ahsarah":
 			if not ah_pool.is_empty() and loot_rng.randf() < ahsarah_bias:
 				chosen_pool = ah_pool
+		elif active_map == "chengzhuang":
+			if not cz_pool.is_empty() and loot_rng.randf() < 0.55:
+				chosen_pool = cz_pool
+			elif not ys_pool.is_empty():
+				chosen_pool = ys_pool
 		elif not ys_pool.is_empty():
 			chosen_pool = ys_pool
 	var item: Dictionary = chosen_pool[loot_rng.randi_range(0, chosen_pool.size() - 1)].duplicate()
 	var cond := _roll_condition()
 	var jitter := loot_rng.randf_range(0.97, 1.04)
 	var val := roundi(float(item["value"]) * float(cond["mult"]) * jitter)
-	if is_confidential():
+	if is_extreme():
+		val = roundi(float(val) * EXTREME_VALUE_MULT)
+	elif is_confidential():
 		val = roundi(float(val) * CONFIDENTIAL_VALUE_MULT)
 	item["value"] = maxi(1, val)
 	item["cond"] = str(cond["name"])
@@ -1186,7 +1262,7 @@ func unlock_crate_full(crate_id: String, tier: int, perfect_spell: bool = false)
 func can_extract() -> bool:
 	if phase != "active" or score < extraction_score_required():
 		return false
-	if combat_mode and (outposts_cleared < REQUIRED_OUTPOSTS or not boss_defeated or not accuracy_gate_met()):
+	if combat_mode and (outposts_cleared < required_outposts() or not boss_defeated or not accuracy_gate_met()):
 		return false
 	return true
 
@@ -1224,7 +1300,7 @@ func _bank_items_to_warehouse(items: Array):
 func finish_extraction() -> bool:
 	if phase != "extracting":
 		return false
-	if combat_mode and outposts_cleared >= REQUIRED_OUTPOSTS and bag.size() < capacity():
+	if combat_mode and outposts_cleared >= required_outposts() and bag.size() < capacity():
 		var bonus_r := 4
 		if is_confidential():
 			var p_c := loot_rng.randf()

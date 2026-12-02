@@ -15,6 +15,9 @@ func _process(delta):
 		queue_redraw()
 
 func point(v: Vector3) -> Vector2:
+	if is_instance_valid(game) and game.is_chengzhuang_map():
+		# Maps Chengzhuang X in [-115..115], Z in [-180..80] (center (0, -50)) cleanly into radius-76 radar!
+		return Vector2(83.0, 83.0) + Vector2(v.x, v.z + 50.0) * 0.52
 	if is_instance_valid(game) and game.is_jingtang_map():
 		# Maps campus X in [-70..60], Z in [-58..62] (center (-5, 2)) cleanly into radius-76 radar!
 		return Vector2(83.0, 83.0) + Vector2(v.x + 5.0, v.z - 2.0) * 1.05
@@ -42,9 +45,10 @@ func _draw_tag(pos: Vector2, text: String, col: Color):
 func _draw():
 	var is_ah: bool = is_instance_valid(game) and game.is_ahsarah_map()
 	var is_jt: bool = is_instance_valid(game) and game.is_jingtang_map()
+	var is_cz: bool = is_instance_valid(game) and game.is_chengzhuang_map()
 	var al = game.active_layout if is_instance_valid(game) else null
-	draw_circle(Vector2(83, 83), 78, Color(0.16, 0.11, 0.08, 0.94) if is_jt else (Color(0.14, 0.11, 0.07, 0.94) if is_ah else Color(0.05, 0.14, 0.13, 0.94)))
-	var ring_base := Color(0.95, 0.62, 0.36, 0.25) if is_jt else (Color(0.86, 0.68, 0.42, 0.24) if is_ah else Color(0.38, 0.72, 0.60, 0.22))
+	draw_circle(Vector2(83, 83), 78, Color(0.04, 0.14, 0.18, 0.95) if is_cz else (Color(0.16, 0.11, 0.08, 0.94) if is_jt else (Color(0.14, 0.11, 0.07, 0.94) if is_ah else Color(0.05, 0.14, 0.13, 0.94))))
+	var ring_base := Color(0.28, 0.86, 0.88, 0.24) if is_cz else (Color(0.95, 0.62, 0.36, 0.25) if is_jt else (Color(0.86, 0.68, 0.42, 0.24) if is_ah else Color(0.38, 0.72, 0.60, 0.22)))
 	for r in [26, 52, 78]:
 		draw_arc(Vector2(83, 83), r, 0, TAU, 48, ring_base, 1.0, true)
 	draw_line(Vector2(5, 83), Vector2(161, 83), ring_base * Color(1, 1, 1, 0.6))
@@ -52,7 +56,31 @@ func _draw():
 	if not is_instance_valid(game.player) or al == null:
 		return
 
-	if is_jt:
+	if is_cz:
+		# Chengzhuang River Port cross-canals + Deep Dragon Pool + 7 Bridges + Granary + Shortcut Dock!
+		var canal_col := Color("208fa8", 0.78)
+		draw_line(point(Vector3(-104, 0, 28)), point(Vector3(104, 0, 28)), canal_col, 7.5, true)
+		draw_line(point(Vector3(-104, 0, -98)), point(Vector3(58, 0, -98)), canal_col, 7.5, true)
+		draw_line(point(Vector3(-40, 0, -98)), point(Vector3(-40, 0, 28)), canal_col, 6.0, true)
+		draw_line(point(Vector3(40, 0, -98)), point(Vector3(40, 0, 28)), canal_col, 6.0, true)
+		draw_line(point(Vector3(40, 0, -72)), point(Vector3(104, 0, -72)), canal_col, 4.5, true)
+		# Deep Dragon Pool + North Dragon Harbor Combat Promenade
+		draw_circle(point(al.BOSS_ARENA_CENTER), 16.5 * 0.52, Color("147a9e", 0.88))
+		draw_arc(point(al.BOSS_ARENA_CENTER), 30.0 * 0.52, 0, TAU, 28, Color("3cf2ff", 0.88), 1.8, true)
+		# Walkable Bridges
+		for br in al.BRIDGES:
+			var bp := point(Vector3(br.cx, 0, br.cz))
+			draw_circle(bp, 3.0, Color("d8b272"))
+		# Central Walkable Granary footprint
+		draw_rect(Rect2(point(Vector3(-8.0, 0, -20.0)), Vector2(16.0, 12.0) * 0.52), Color("f0d8a8", 0.90), true)
+		# Boatman Zhou + Waterwheel + Canal Lock-Gate markers
+		draw_circle(point(al.NPC_BOATMAN_ZHOU_POS), 3.0, Color("ffe082"))
+		draw_circle(point(al.WATERWHEEL_MILL_POS), 3.0, Color("5ef2cc"))
+		draw_circle(point(al.LOCK_GATE_POS), 3.2, Color("ffd166"))
+		# East Shortcut Extraction Dock
+		var sc_open: bool = is_instance_valid(game.chengzhuang_events) and game.chengzhuang_events.quest_lock_gate
+		draw_circle(point(al.SHORTCUT_EXIT), 4.2, Color("76e5bc") if sc_open else Color("ffae42"), false, 1.6)
+	elif is_jt:
 		# West Playground Running Track + Green Pitch + Sky Sanctuary Boss Arena ring
 		var pg_tl := point(Vector3(-60.0, 0, -32.0))
 		draw_rect(Rect2(pg_tl, Vector2(38.0, 62.0) * 1.05), Color("a84e36", 0.52), true)
@@ -216,7 +244,14 @@ func _draw():
 	var ready = game.rules.can_extract()
 	draw_circle(exit_point, 4.6, Color("76e5bc") if ready else Color("d8b26e"), false, 1.8)
 
-	if is_jt:
+	if is_cz:
+		_draw_tag(point(al.NPC_BOATMAN_ZHOU_POS) + Vector2(3.0, 2.0), "周", Color("ffe082"))
+		_draw_tag(point(al.GRANARY_POS) + Vector2(-4.0, 3.0), "仓", Color("fff0c8"))
+		_draw_tag(point(al.WATERWHEEL_MILL_POS) + Vector2(-4.0, -3.0), "车", Color("66f5d4"))
+		_draw_tag(point(al.LOCK_GATE_POS) + Vector2(-3.0, 3.0), "闸", Color("ffd166"))
+		_draw_tag(point(al.BOSS_ARENA_CENTER) + Vector2(-4.0, 2.0), "龙", Color("5ef5ff"))
+		_draw_tag(exit_point + Vector2(5.0, 2.0), "撤", Color("76e5bc") if ready else Color("f0cf86"))
+	elif is_jt:
 		_draw_tag(point(al.SCHOOL_GATE) + Vector2(-4.0, -3.0), "门", Color("ffbe72"))
 		_draw_tag(point(al.NPC_MISS_HAN_POS) + Vector2(4.0, 2.0), "韩", Color("ffd86b"))
 		_draw_tag(point(al.MAIN_BUILDING) + Vector2(-4.0, 3.0), "教", Color("fff2c8"))

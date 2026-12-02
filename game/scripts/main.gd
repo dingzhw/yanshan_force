@@ -7,6 +7,7 @@ const Props = preload("res://scripts/props.gd")
 const Layout = preload("res://scripts/layout.gd")
 const AhsarahLayout = preload("res://scripts/ahsarah_layout.gd")
 const JingtangLayout = preload("res://scripts/jingtang_layout.gd")
+const ChengzhuangLayout = preload("res://scripts/chengzhuang_layout.gd")
 const Challenge = preload("res://scripts/challenge.gd")
 const Combat = preload("res://scripts/combat.gd")
 const PerformanceTour = preload("res://scripts/performance_tour.gd")
@@ -19,7 +20,7 @@ const SrsScheduler = preload("res://scripts/srs_scheduler.gd")
 const Achievements = preload("res://scripts/achievements.gd")
 const Rangers = preload("res://scripts/rangers.gd")
 const PrologueScene = preload("res://scenes/prologue_chapter.tscn")
-const VERSION = "0.10.0_dev2"
+const VERSION = "0.10.0_dev3"
 const SAVE_SLOT_COUNT = 3
 const HudWidgets = preload("res://scripts/hud_widgets.gd")
 const LoreCodexUI = preload("res://scripts/lore_codex_ui.gd")
@@ -29,6 +30,9 @@ const AhsarahWorld = preload("res://scripts/ahsarah_world.gd")
 const JingtangWorld = preload("res://scripts/jingtang_world.gd")
 const JingtangEvents = preload("res://scripts/jingtang_events.gd")
 const SkySaintessBoss = preload("res://scripts/sky_saintess_boss.gd")
+const ChengzhuangWorld = preload("res://scripts/chengzhuang_world.gd")
+const ChengzhuangEvents = preload("res://scripts/chengzhuang_events.gd")
+const DragonBoss = preload("res://scripts/dragon_boss.gd")
 const MandelEvent = preload("res://scripts/mandel_event.gd")
 const WeaponView = preload("res://scripts/weapon.gd")
 const Exploration = preload("res://scripts/exploration.gd")
@@ -46,6 +50,9 @@ var active_layout = Layout
 var confidential_warden_slain_this_run: bool = false
 var jingtang_events
 var sky_saintess
+var chengzhuang_world
+var chengzhuang_events
+var dragon_boss
 var font: Font
 var player
 var words = []
@@ -114,6 +121,7 @@ var menu_finance: Label
 var menu_status: Label
 var start_button: Button
 var confidential_button: Button
+var extreme_button: Button
 var prologue_button: Button
 var story_deploy_normal_btn: Button
 var map_yanshan_btn: Button
@@ -302,6 +310,12 @@ func _ready():
 	sky_saintess = SkySaintessBoss.new()
 	add_child(sky_saintess)
 	sky_saintess.setup(self)
+	chengzhuang_events = ChengzhuangEvents.new()
+	add_child(chengzhuang_events)
+	chengzhuang_events.setup(self)
+	dragon_boss = DragonBoss.new()
+	add_child(dragon_boss)
+	dragon_boss.setup(self)
 	startup_ms["exploration_wildlife"] = Time.get_ticks_msec() - step_begin
 	step_begin = Time.get_ticks_msec()
 	world_loot = WorldLoot.new()
@@ -640,6 +654,12 @@ func trigger_question_audio(is_auto_switch: bool = false) -> bool:
 	return spoke
 
 func replay_question_audio():
+	if is_instance_valid(dragon_boss) and dragon_boss.raid_active:
+		dragon_boss.replay_prompt_audio()
+		return
+	if is_instance_valid(chengzhuang_events) and chengzhuang_events.puzzle_active:
+		chengzhuang_events.replay_puzzle_audio()
+		return
 	if is_instance_valid(sky_saintess) and sky_saintess.raid_active:
 		sky_saintess.replay_current_audio()
 		return
@@ -953,6 +973,20 @@ func is_ahsarah_map() -> bool:
 func is_jingtang_map() -> bool:
 	return active_map_id == "jingtang"
 
+func is_chengzhuang_map() -> bool:
+	return active_map_id == "chengzhuang"
+
+func is_dragon_boss_active() -> bool:
+	return is_instance_valid(dragon_boss) and dragon_boss.raid_active
+
+func active_extraction_distance() -> float:
+	if not is_instance_valid(player):
+		return 9999.0
+	var best: float = player.position.distance_to(exit_position)
+	if is_chengzhuang_map() and is_instance_valid(chengzhuang_events) and chengzhuang_events.quest_lock_gate:
+		best = minf(best, player.position.distance_to(ChengzhuangLayout.on_ground(ChengzhuangLayout.SHORTCUT_EXIT)))
+	return best
+
 func terrain_height(x: float, z: float) -> float:
 	return active_layout.height(x, z)
 
@@ -977,7 +1011,7 @@ func unlock_ahsarah_map(source_tag: String = "dimensional_rift"):
 		_notice("✦ 次元石壁已与【阿萨拉堡垒】建立稳定通道，随时可在营地切换战区！", Color("7cf7ec"))
 
 func switch_map(map_id: String, force_rebuild: bool = false) -> bool:
-	var target_id := "ahsarah" if map_id == "ahsarah" else ("jingtang" if map_id == "jingtang" else "yanshan")
+	var target_id := "ahsarah" if map_id == "ahsarah" else ("jingtang" if map_id == "jingtang" else ("chengzhuang" if map_id == "chengzhuang" else "yanshan"))
 	if target_id == "ahsarah" and not rules.is_map_unlocked("ahsarah"):
 		if is_instance_valid(menu_status):
 			menu_status.text = "🔒 【阿萨拉堡垒】尚未解锁：请在烟山【机密行动】击败烟霞古洞循音石卫并开启一线天光后方「次元石壁」（或在 ⚙ 设置中打开试玩快捷开关）。"
@@ -1012,7 +1046,7 @@ func switch_map(map_id: String, force_rebuild: bool = false) -> bool:
 		landscape = null
 
 	active_map_id = target_id
-	active_layout = AhsarahLayout if target_id == "ahsarah" else (JingtangLayout if target_id == "jingtang" else Layout)
+	active_layout = AhsarahLayout if target_id == "ahsarah" else (JingtangLayout if target_id == "jingtang" else (ChengzhuangLayout if target_id == "chengzhuang" else Layout))
 	rules.active_map = target_id
 	exit_position = active_layout.on_ground(active_layout.EXIT)
 
@@ -1036,10 +1070,14 @@ func switch_map(map_id: String, force_rebuild: bool = false) -> bool:
 		jingtang_events.set_map_enabled(target_id == "jingtang")
 	if is_instance_valid(sky_saintess):
 		sky_saintess.reset_for_run()
+	if is_instance_valid(chengzhuang_events):
+		chengzhuang_events.set_map_enabled(target_id == "chengzhuang")
+	if is_instance_valid(dragon_boss):
+		dragon_boss.set_map_enabled(target_id == "chengzhuang")
 	if is_instance_valid(rangers) and rangers.has_method("reposition_camp_npc"):
 		rangers.reposition_camp_npc()
 	if is_instance_valid(camp_display_stand):
-		camp_display_stand.visible = (target_id != "jingtang")
+		camp_display_stand.visible = (target_id != "jingtang" and target_id != "chengzhuang")
 		if target_id == "ahsarah":
 			camp_display_stand.position = active_layout.on_ground(Vector3(-5.5, 0.0, 17.8))
 			camp_display_stand.rotation.y = 0.55
@@ -1059,7 +1097,7 @@ func switch_map(map_id: String, force_rebuild: bool = false) -> bool:
 	if is_instance_valid(minimap):
 		minimap.queue_redraw()
 	selected_nav_tab = "ahsarah" if target_id == "ahsarah" else "yanshan"
-	selected_landmark_id = "ahsarah_fortress" if target_id == "ahsarah" else ("jingtang_school" if target_id == "jingtang" else "yanshan_base")
+	selected_landmark_id = "ahsarah_fortress" if target_id == "ahsarah" else ("jingtang_school" if target_id == "jingtang" else ("chengzhuang_port" if target_id == "chengzhuang" else "yanshan_base"))
 	if is_instance_valid(war_map):
 		war_map.set_theater(selected_nav_tab, false)
 		war_map.select_landmark(selected_landmark_id)
@@ -1141,10 +1179,14 @@ func _model(parent: Node3D, path: String, at: Vector3, height: float, angle = 0.
 	return pivot
 
 func _build_world():
+	chengzhuang_world = null
 	if active_map_id == "ahsarah":
 		landscape = AhsarahWorld.new()
 	elif active_map_id == "jingtang":
 		landscape = JingtangWorld.new()
+	elif active_map_id == "chengzhuang":
+		landscape = ChengzhuangWorld.new()
+		chengzhuang_world = landscape
 	else:
 		landscape = SliceWorld.new()
 	add_child(landscape)
@@ -1566,9 +1608,9 @@ func _build_ui():
 
 	# ZONE 1: Top-Left Ultra-Slim Transparent Telemetry Strip (Icons + Numbers only)
 	_panel(hud, Rect2(14, 12, 376, 36), Color(0.035, 0.075, 0.095, 0.54), Color(0.48, 0.82, 0.68, 0.28))
-	stat_label = _text(hud, "", Vector2(24, 18), Vector2(304, 24), 14, CREAM)
+	stat_label = _text(hud, "", Vector2(22, 19), Vector2(322, 22), 13, CREAM)
 	stat_label.clip_text = true
-	fps_label = _text(hud, "", Vector2(328, 20), Vector2(54, 20), 11, Color("9ecfc0"))
+	fps_label = _text(hud, "", Vector2(346, 20), Vector2(38, 20), 11, Color("9ecfc0"))
 	fps_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 
 	# Dynamic 1-line Objective Chip (hidden when idle; appears only when extract ready / MandelBrick / Prologue)
@@ -1749,12 +1791,12 @@ func _build_ui():
 	intel_overlay.hide()
 
 	# Center Prompts & Tactical Reticles (compact & only visible when active!)
-	feedback_panel = _panel(hud, Rect2(380, 542, 520, 56), Color(0.04, 0.10, 0.12, 0.84), Color(0.55, 0.88, 0.72, 0.45))
+	feedback_panel = _panel(hud, Rect2(330, 536, 620, 64), Color(0.04, 0.10, 0.12, 0.84), Color(0.55, 0.88, 0.72, 0.45))
 	feedback_panel.hide()
-	feedback_label = _text(hud, "", Vector2(392, 546), Vector2(496, 48), 15, MINT)
+	feedback_label = _text(hud, "", Vector2(342, 540), Vector2(596, 56), 15, MINT)
 	feedback_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	feedback_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	feedback_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	feedback_label.autowrap_mode = TextServer.AUTOWRAP_ARBITRARY
 	feedback_label.clip_text = true
 
 	interaction_panel = _panel(hud, Rect2(416, 610, 448, 34), Color(0.04, 0.09, 0.11, 0.78), Color(0.95, 0.82, 0.48, 0.50))
@@ -2082,6 +2124,11 @@ func _build_ui():
 	confidential_button = _button(deploy_drawer, "⚡ 机密行动 [20分·3营]", Rect2(336, 96, 256, 44), func(): try_menu_deploy(true, "confidential"))
 	confidential_button.add_theme_font_size_override("font_size", 15)
 	_style_mech_button(confidential_button, Color("5a2e10"), Color("d88a32"), Color("fff2d4"), Color("ffb238"), 5)
+
+	extreme_button = _button(deploy_drawer, "🔥 极限 [45分·5营·真龙]", Rect2(440, 96, 224, 44), func(): try_menu_deploy(true, "extreme"))
+	extreme_button.add_theme_font_size_override("font_size", 14)
+	_style_mech_button(extreme_button, Color("5c121e"), Color("ff4c68"), Color("fff4f6"), Color("ff6e82"), 5)
+	extreme_button.hide()
 
 	practice_button = _button(deploy_drawer, "⌖ 自由靶场 [无敌训练]", Rect2(604, 96, 214, 44), func(): try_menu_deploy(false, "normal"))
 	practice_button.add_theme_font_size_override("font_size", 14)
@@ -2459,9 +2506,20 @@ func try_menu_deploy(as_combat: bool, op_tier: String = "normal") -> bool:
 	var target_map := str(target_lm.get("map_id", active_map_id))
 	if target_map == "jingtang" and active_map_id != "jingtang":
 		switch_map("jingtang")
+	elif target_map == "chengzhuang" and active_map_id != "chengzhuang":
+		switch_map("chengzhuang")
+	elif target_map == "yanshan" and active_map_id != "yanshan":
+		switch_map("yanshan")
+	elif target_map == "ahsarah" and active_map_id != "ahsarah":
+		switch_map("ahsarah")
 	if active_map_id == "jingtang" and (not as_combat or op_tier != "confidential"):
 		if is_instance_valid(menu_status):
 			menu_status.text = "🔒 【鲸塘中心小学】难度较高，目前仅开放【机密行动】（无普通模式）！"
+		play_sfx("warning_lock", -12)
+		return false
+	if op_tier == "extreme" and active_map_id != "chengzhuang":
+		if is_instance_valid(menu_status):
+			menu_status.text = "🔒 【极限行动（45分钟）】目前率先在「SEC-01C 诚庄村河港」开放！"
 		play_sfx("warning_lock", -12)
 		return false
 	start_action(as_combat, op_tier)
@@ -2553,7 +2611,7 @@ func _on_war_map_landmark_selected(landmark_id: String, lm: Dictionary):
 	var in_run: bool = rules.phase in ["active", "extracting"]
 	if not in_run and bool(lm.get("open", false)):
 		var lm_map := str(lm.get("map_id", ""))
-		if lm_map in ["yanshan", "jingtang", "ahsarah"] and lm_map != active_map_id and rules.is_map_unlocked(lm_map):
+		if lm_map in ["yanshan", "jingtang", "chengzhuang", "ahsarah"] and lm_map != active_map_id and rules.is_map_unlocked(lm_map):
 			switch_map(lm_map)
 			play_sfx("weapon_change", -16)
 			return
@@ -2792,18 +2850,32 @@ func _refresh_menu(result = ""):
 			can_click = not in_run and not owned and not prereq_missing and rules.profile.coins >= item.cost
 		shop_buttons[id].disabled = not can_click
 
-	# Toggle deployment drawer action buttons cleanly by state (Pause vs Story vs Confidential-Only Jingtang vs Standard Base)
+	# Toggle deployment drawer action buttons cleanly by state (Pause vs Story vs Confidential-Only Jingtang vs 3-Tier Chengzhuang vs Standard Base)
 	var show_story_play: bool = (not in_run) and selected_nav_tab == "story" and lm_open
 	var show_combat_deploy: bool = in_run or ((selected_nav_tab != "story") and lm_open and (not ah_locked_preview))
 	var show_locked_back: bool = (not in_run) and (not show_story_play) and (not show_combat_deploy)
 	var is_conf_only: bool = (not in_run) and bool(lm.get("confidential_only", false))
+	var supports_ext: bool = (not in_run) and bool(lm.get("supports_extreme", false))
 
 	if is_conf_only and is_instance_valid(deploy_status_lbl):
 		deploy_status_lbl.text = "STATUS: CONFIDENTIAL ONLY // WORD PARTY RAID"
 		deploy_status_lbl.add_theme_color_override("font_color", Color("ff9e4a"))
+	elif supports_ext and is_instance_valid(deploy_status_lbl):
+		deploy_status_lbl.text = "STATUS: 3-TIER PORT // 20·30·45m"
+		deploy_status_lbl.add_theme_color_override("font_color", Color("5ef5e8"))
 
-	start_button.text = ("▶ 继续%s" % rules.mode_label()) if in_run else ("🔒 普通行动" if daily_review_required() else "▶ 部署：普通行动 [15分·3营]")
-	start_button.size = Vector2(316 if in_run else 304, 44)
+	if in_run:
+		start_button.text = "▶ 继续%s" % rules.mode_label()
+		start_button.position = Vector2(20, 96)
+		start_button.size = Vector2(316, 44)
+	elif supports_ext:
+		start_button.text = "🔒 常规" if daily_review_required() else "▶ 常规 [20分·3营]"
+		start_button.position = Vector2(20, 96)
+		start_button.size = Vector2(198, 44)
+	else:
+		start_button.text = "🔒 普通行动" if daily_review_required() else "▶ 部署：普通行动 [15分·3营]"
+		start_button.position = Vector2(20, 96)
+		start_button.size = Vector2(304, 44)
 	start_button.visible = in_run or (show_combat_deploy and not is_conf_only)
 	if is_instance_valid(confidential_button):
 		confidential_button.visible = show_combat_deploy and (not in_run)
@@ -2811,11 +2883,26 @@ func _refresh_menu(result = ""):
 			confidential_button.position = Vector2(20, 96)
 			confidential_button.size = Vector2(540, 44)
 			confidential_button.text = "🔒 机密行动（请先完成今日复习）" if daily_review_required() else "⚡ 部署：机密行动 [20分 · 鲸塘单词派对大副本]"
+		elif supports_ext:
+			confidential_button.position = Vector2(226, 96)
+			confidential_button.size = Vector2(206, 44)
+			confidential_button.text = "🔒 机密" if daily_review_required() else "⚡ 机密 [30分·4营]"
 		else:
 			confidential_button.position = Vector2(336, 96)
 			confidential_button.size = Vector2(256, 44)
 			confidential_button.text = "🔒 机密行动" if daily_review_required() else "⚡ 机密行动 [20分·3营]"
+	if is_instance_valid(extreme_button):
+		extreme_button.visible = show_combat_deploy and (not in_run) and supports_ext
+		extreme_button.text = "🔒 极限" if daily_review_required() else "🔥 极限 [45分·5营·真龙]"
 	practice_button.visible = show_combat_deploy and (not in_run) and (not is_conf_only)
+	if supports_ext:
+		practice_button.position = Vector2(672, 96)
+		practice_button.size = Vector2(146, 44)
+		practice_button.text = "⌖ 自由靶场"
+	else:
+		practice_button.position = Vector2(604, 96)
+		practice_button.size = Vector2(214, 44)
+		practice_button.text = "⌖ 自由靶场 [无敌训练]"
 	if is_instance_valid(prologue_button):
 		prologue_button.visible = show_story_play
 	if is_instance_valid(story_deploy_normal_btn):
@@ -2917,10 +3004,13 @@ func _build_weighted_queue() -> Array:
 func _refresh_terminal_title():
 	if not is_instance_valid(terminal_title_label):
 		return
-	var prefix := "JINGTANG · 鲸塘小学" if is_jingtang_map() else ("AHSARAH · 阿萨拉" if is_ahsarah_map() else "YANSHAN · 烟山")
+	var prefix := "CHENGZHUANG · 诚庄河港" if is_chengzhuang_map() else ("JINGTANG · 鲸塘小学" if is_jingtang_map() else ("AHSARAH · 阿萨拉" if is_ahsarah_map() else "YANSHAN · 烟山"))
 	if rules.prologue_mode:
 		terminal_title_label.text = "YANSHAN · 烟山初行（单人序章）"
 		terminal_title_label.add_theme_color_override("font_color", Color("ffd166"))
+	elif is_chengzhuang_map() and rules.is_extreme():
+		terminal_title_label.text = "CHENGZHUANG · 诚庄河港极限行动 (45分 · 估值×1.85 · 最强真龙)"
+		terminal_title_label.add_theme_color_override("font_color", Color("ff6e82"))
 	elif is_jingtang_map():
 		terminal_title_label.text = "JINGTANG · 鲸塘小学机密行动 (单词派对大副本)"
 		terminal_title_label.add_theme_color_override("font_color", Color("ffb25c"))
@@ -2929,7 +3019,7 @@ func _refresh_terminal_title():
 		terminal_title_label.add_theme_color_override("font_color", Color("ffd15c"))
 	elif rules.combat_mode:
 		terminal_title_label.text = "%s普通行动 (单兵轮攻)" % prefix
-		terminal_title_label.add_theme_color_override("font_color", Color("ffd48c") if is_ahsarah_map() else MINT)
+		terminal_title_label.add_theme_color_override("font_color", Color("66f5e4") if is_chengzhuang_map() else (Color("ffd48c") if is_ahsarah_map() else MINT))
 	else:
 		terminal_title_label.text = "%s自由靶场（纯训练）" % prefix
 		terminal_title_label.add_theme_color_override("font_color", MINT)
@@ -2971,6 +3061,10 @@ func start_action(as_combat = false, op_tier: String = "normal"):
 			jingtang_events.reset_for_run()
 		if is_instance_valid(sky_saintess):
 			sky_saintess.reset_for_run()
+		if is_instance_valid(chengzhuang_events):
+			chengzhuang_events.reset_for_run()
+		if is_instance_valid(dragon_boss):
+			dragon_boss.reset_for_run(is_chengzhuang_map())
 		if eff_combat and is_ahsarah_map() and is_instance_valid(achievements):
 			achievements.record_stat("ahsarah_entered", 1)
 		if eff_combat or is_prologue_req:
@@ -3325,6 +3419,10 @@ func fire(camera: Camera3D):
 	var query = PhysicsRayQueryParameters3D.create(from, to, 7 if shooting_field else 3, [player.get_rid()])
 	query.collide_with_areas = shooting_field
 	var result = get_world_3d().direct_space_state.intersect_ray(query)
+	if is_instance_valid(dragon_boss) and dragon_boss.raid_active:
+		dragon_boss.try_shoot_target(camera)
+		# Isolated North Dragon Harbor Arena: shots NEVER leak out to trigger outdoor Mistbound camps!
+		return
 	if is_instance_valid(sky_saintess) and sky_saintess.raid_active:
 		var sq := PhysicsRayQueryParameters3D.create(from, to, 1 | SkySaintessBoss.HIT_LAYER, [player.get_rid()])
 		sq.collide_with_areas = true
@@ -3528,6 +3626,8 @@ func _process(delta):
 		world_loot.update(delta)
 	if is_instance_valid(mandel_event):
 		mandel_event.update(delta)
+	if is_instance_valid(dragon_boss):
+		dragon_boss.update(delta)
 	combat.update(delta)
 	if active_station >= 0 and player.position.distance_to(stations[active_station].position) > 15:
 		_leave_station()
@@ -3547,7 +3647,7 @@ func _process(delta):
 			_notice("⏱ 靶场题目超时自动轮换新词！", Color("9cd6f0"))
 	_update_prompt_timer_bar()
 	if rules.phase == "extracting":
-		if player.position.distance_to(exit_position) > 4.0:
+		if active_extraction_distance() > 4.2:
 			rules.phase = "active"
 			_next_question()
 			_notice("已离开撤离信标范围，读条中断！")
@@ -3606,7 +3706,7 @@ func _process(delta):
 	var streak_str = (" 🔥%d" % rules.streak) if rules.streak >= 3 else ""
 	fps_label.text = "%d" % Engine.get_frames_per_second() if render_age > 1.5 else "--"
 	_refresh_terminal_title()
-	var req_camps: int = Rules.REQUIRED_OUTPOSTS
+	var req_camps: int = rules.required_outposts()
 	if rules.prologue_mode and is_instance_valid(prologue) and prologue.active:
 		stat_label.text = "✨ 序章 · 斥候 %d/%d · 线索 %s" % [prologue.scouts_cleared, prologue.scouts.size(), "✓" if prologue.clue_solved else "…"]
 		mission_label.text = "单人序章 · 备弹无限 · [J] 重查任务与英文线索\n[Esc] 可随时调减震动、独立音量与鼠标灵敏度"
@@ -3633,7 +3733,8 @@ func _process(delta):
 		if is_instance_valid(objective_chip) and is_instance_valid(objective_chip_label):
 			var m_line_top: String = mandel_event.status_hud_line() if is_instance_valid(mandel_event) else ""
 			if rules.can_extract():
-				objective_chip_label.text = "★ 撤离已解锁 · 前往 B 点信标 (%dm)" % roundi(player.position.distance_to(exit_position))
+				var ext_name := "撤离码头" if is_chengzhuang_map() else "B 点信标"
+				objective_chip_label.text = "★ 撤离已解锁 · 前往%s (%dm)" % [ext_name, roundi(active_extraction_distance())]
 				objective_chip.show()
 			elif m_line_top != "":
 				objective_chip_label.text = m_line_top
@@ -3781,9 +3882,9 @@ func _extraction_blocker_short() -> String:
 	if rules.score < req_sc:
 		return "差%d分" % (req_sc - rules.score)
 	if rules.combat_mode and not rules.boss_defeated:
-		return "需败B区首领"
-	if rules.combat_mode and rules.outposts_cleared < Rules.REQUIRED_OUTPOSTS:
-		return "需攻克%d/%d营" % [rules.outposts_cleared, Rules.REQUIRED_OUTPOSTS]
+		return "需败沧澜真龙" if is_chengzhuang_map() else "需败B区首领"
+	if rules.combat_mode and rules.outposts_cleared < rules.required_outposts():
+		return "需攻克%d/%d营" % [rules.outposts_cleared, rules.required_outposts()]
 	if rules.combat_mode and not rules.accuracy_gate_met():
 		return "正确率需≥%d%%" % roundi(rules.required_extract_accuracy() * 100)
 	return "待就绪"
@@ -3862,10 +3963,10 @@ func _extraction_blocker_text() -> String:
 	var req_sc: int = rules.extraction_score_required()
 	if rules.score < req_sc:
 		missing.append("还差 %d 积分（%d/%d）" % [req_sc - rules.score, rules.score, req_sc])
-	if rules.combat_mode and rules.outposts_cleared < Rules.REQUIRED_OUTPOSTS:
-		missing.append("需攻克至少 %d 处营地（%d/%d）" % [Rules.REQUIRED_OUTPOSTS, rules.outposts_cleared, Rules.REQUIRED_OUTPOSTS])
+	if rules.combat_mode and rules.outposts_cleared < rules.required_outposts():
+		missing.append("需攻克至少 %d 处营地（%d/%d）" % [rules.required_outposts(), rules.outposts_cleared, rules.required_outposts()])
 	if rules.combat_mode and not rules.boss_defeated:
-		missing.append("需击败 B 区首领夺取密钥")
+		missing.append("需击败北港「沧澜镇水真龙」" if is_chengzhuang_map() else "需击败 B 区首领夺取密钥")
 	if rules.combat_mode and not rules.accuracy_gate_met():
 		missing.append("识词正确率需 ≥ %d%%（当前 %d%%）" % [roundi(rules.required_extract_accuracy() * 100), roundi(rules.accuracy() * 100)])
 	return " · ".join(missing)
@@ -3903,8 +4004,10 @@ func _update_interaction():
 	interaction_panel.show()
 	if rules.phase == "extracting":
 		interaction_label.text = "★ 撤离信标传输中 %.1f 秒 · 请留在光圈内！" % maxf(0, extraction_left)
-	elif player.position.distance_to(exit_position) < 3.6:
+	elif active_extraction_distance() < 3.8:
 		interaction_label.text = "[F] 启动战术撤离（坚守 5 秒）" if rules.can_extract() else ("撤离锁定 · " + _extraction_blocker_text())
+	elif is_chengzhuang_map() and is_instance_valid(chengzhuang_events) and chengzhuang_events.get_interact_hint() != "":
+		interaction_label.text = chengzhuang_events.get_interact_hint()
 	elif is_jingtang_map() and is_instance_valid(jingtang_events):
 		var j_near: Dictionary = jingtang_events.find_nearest_interactable(player.position, 4.4)
 		if not j_near.is_empty():
@@ -3963,13 +4066,15 @@ func _update_interaction():
 				interaction_label.text = "[F] 单词拼写开盲盒 · " + sup_title
 	else:
 		interaction_panel.hide()
+		var ext_short := "撤离码头" if is_chengzhuang_map() else "B点撤离信标"
 		if rules.combat_mode:
-			interaction_label.text = "B点撤离信标 %dm · %s" % [
-				roundi(player.position.distance_to(exit_position)),
+			interaction_label.text = "%s %dm · %s" % [
+				ext_short,
+				roundi(active_extraction_distance()),
 				"可撤离" if rules.can_extract() else _extraction_blocker_short()
 			]
 		elif rules.can_extract():
-			interaction_label.text = "B点信标 (%dm)" % roundi(player.position.distance_to(exit_position))
+			interaction_label.text = "%s (%dm)" % [ext_short, roundi(active_extraction_distance())]
 		else:
 			interaction_label.text = ""
 
@@ -3979,7 +4084,7 @@ func interact():
 	if rules.prologue_mode and is_instance_valid(prologue) and prologue.active:
 		if prologue.try_interact(player.position):
 			return
-	if player.position.distance_to(exit_position) < 3.6:
+	if active_extraction_distance() < 3.8:
 		if rules.request_extraction():
 			extraction_left = Rules.EXTRACTION_SECONDS
 			extract_pulse_clock = 0.05
@@ -3989,6 +4094,9 @@ func interact():
 			play_sfx("hit_wrong", -14)
 			_notice("无法撤离：" + _extraction_blocker_text())
 		return
+	if is_chengzhuang_map() and is_instance_valid(chengzhuang_events):
+		if chengzhuang_events.try_interact():
+			return
 	if is_jingtang_map() and is_instance_valid(jingtang_events):
 		var j_near: Dictionary = jingtang_events.find_nearest_interactable(player.position, 4.4)
 		if not j_near.is_empty():
@@ -4055,6 +4163,10 @@ func _end_run(success: bool, title = ""):
 		sky_saintess.reset_for_run()
 	if is_instance_valid(jingtang_events):
 		jingtang_events.reset_for_run()
+	if is_instance_valid(dragon_boss):
+		dragon_boss.reset_for_run(false)
+	if is_instance_valid(chengzhuang_events):
+		chengzhuang_events.reset_for_run()
 	var pre_wh = rules.profile.warehouse.size()
 	var carried_value = rules.total_carried_value()
 	var safe_val_before = rules.safe_box_value()
@@ -4199,6 +4311,19 @@ func _input(event):
 			rangers.close_npc_modal()
 			get_viewport().set_input_as_handled()
 			return
+		if is_instance_valid(chengzhuang_events) and chengzhuang_events.puzzle_active and code == KEY_X:
+			chengzhuang_events.replay_puzzle_audio()
+			get_viewport().set_input_as_handled()
+			return
+		if is_instance_valid(chengzhuang_events) and chengzhuang_events.is_busy() and (is_esc or (code == KEY_J and is_instance_valid(chengzhuang_events.journal_overlay) and chengzhuang_events.journal_overlay.visible)):
+			chengzhuang_events.cancel_active_ui()
+			get_viewport().set_input_as_handled()
+			return
+		if code == KEY_J and not paused and is_chengzhuang_map() and rules.phase in ["active", "extracting"]:
+			if is_instance_valid(chengzhuang_events):
+				chengzhuang_events.toggle_journal()
+				get_viewport().set_input_as_handled()
+				return
 		if is_instance_valid(jingtang_events) and jingtang_events.is_dialogue_open() and is_esc:
 			jingtang_events.close_dialogue()
 			get_viewport().set_input_as_handled()
@@ -4242,8 +4367,11 @@ func _input(event):
 				_refresh_menu("行动暂停")
 			get_viewport().set_input_as_handled()
 		elif event.physical_keycode == KEY_F6 or event.keycode == KEY_F6:
-			landscape.set_low_quality(not landscape.low_quality)
-			var quality_text = "画质：低负载 · 实时阴影关闭" if landscape.low_quality else "画质：标准 · 近景实时阴影"
+			var next_low: bool = not landscape.low_quality
+			landscape.set_low_quality(next_low)
+			if is_instance_valid(chengzhuang_world) and chengzhuang_world.has_method("set_low_quality"):
+				chengzhuang_world.set_low_quality(next_low)
+			var quality_text = "画质：低负载 · 实时阴影关闭" if next_low else "画质：标准 · 近景实时阴影"
 			_notice(quality_text, MINT)
 			menu_status.text = quality_text
 		elif event.physical_keycode == KEY_F12 or event.keycode == KEY_F12:

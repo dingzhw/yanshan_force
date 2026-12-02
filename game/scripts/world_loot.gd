@@ -88,6 +88,29 @@ const JINGTANG_NEST_SPOTS = [
 	{"id": "jt_nest_track_south", "title": "西操场跑道南端绿植窝", "at": Vector3(-57.0, 0.0, 28.0), "kind": "nest"}
 ]
 
+# v0.10.0_dev3 Hand-verified Chengzhuang Village River Port loose dock tables & waterside stashes!
+const CHENGZHUANG_LOOSE_SPOTS = [
+	{"id": "cz_loose_south_street", "title": "南岸古街货案", "at": Vector3(12.5, 0.0, 58.0), "y_off": 0.44, "pedestal": true, "high": false},
+	{"id": "cz_loose_south_dock",   "title": "南岸乌篷码头货台", "at": Vector3(-18.5, 0.0, 48.0), "y_off": 0.44, "pedestal": true, "high": false},
+	{"id": "cz_loose_granary_w",    "title": "大粮仓西侧验粮台", "at": Vector3(-14.5, 0.0, -10.0), "y_off": 0.44, "pedestal": true, "high": true},
+	{"id": "cz_loose_granary_e",    "title": "大粮仓东侧漕运案", "at": Vector3(14.5, 0.0, -18.0), "y_off": 0.44, "pedestal": true, "high": true},
+	{"id": "cz_loose_waterwheel",   "title": "西岸水车磨坊谷台", "at": Vector3(-62.0, 0.0, -10.0), "y_off": 0.44, "pedestal": true, "high": true},
+	{"id": "cz_loose_boatyard",     "title": "东岸造船坞木工台", "at": Vector3(66.0, 0.0, -16.0), "y_off": 0.44, "pedestal": true, "high": true},
+	{"id": "cz_loose_lockgate",     "title": "东岸船闸值班台",   "at": Vector3(76.0, 0.0, -64.0), "y_off": 0.44, "pedestal": true, "high": true},
+	{"id": "cz_loose_dragon_pier",  "title": "盘龙古渡供奉石案", "at": Vector3(-18.0, 0.0, -118.0), "y_off": 0.44, "pedestal": true, "high": true}
+]
+
+const CHENGZHUANG_NEST_SPOTS = [
+	{"id": "cz_nest_south_willow",  "title": "南岸老柳树丫鸟窝",   "at": Vector3(-29.0, 0.0, 39.5), "kind": "nest"},
+	{"id": "cz_nest_east_bridge",   "title": "东茶肆桥头苔石缝",   "at": Vector3(52.0, 0.0, 38.5), "kind": "crevice"},
+	{"id": "cz_nest_paddy_reed",    "title": "西岸稻田芦苇暗篓",   "at": Vector3(-56.0, 0.0, -6.0), "kind": "nest"},
+	{"id": "cz_nest_lotus_bank",    "title": "西塘荷花堤石缝秘藏", "at": Vector3(-76.0, 0.0, -44.0), "kind": "crevice"},
+	{"id": "cz_nest_granary_north", "title": "大粮仓北檐燕子窝",   "at": Vector3(12.0, 0.0, -44.0), "kind": "nest"},
+	{"id": "cz_nest_boatyard_hull", "title": "船坞乌篷船底暗格",   "at": Vector3(84.0, 0.0, -24.0), "kind": "crevice"},
+	{"id": "cz_nest_lock_stone",    "title": "古船闸青石墩暗缝",   "at": Vector3(58.0, 0.0, -82.0), "kind": "crevice"},
+	{"id": "cz_nest_dragon_north",  "title": "盘龙北堤龙石缝珍藏", "at": Vector3(0.0, 0.0, -169.0), "kind": "crevice"}
+]
+
 var game
 var rng := RandomNumberGenerator.new()
 var loose_nodes: Array = []
@@ -120,6 +143,7 @@ func _build_static_anchors():
 	var v92_glb := "res://assets/slice/v092_tactical_pickups.glb"
 	var is_ah: bool = game.is_ahsarah_map()
 	var is_jt: bool = game.is_jingtang_map()
+	var is_cz: bool = game.is_chengzhuang_map()
 	var ped_mesh: Mesh = game.landscape._extract_mesh(v92_glb, "ahsarah_loot_table") if (is_ah or is_jt) else game.landscape._extract_mesh(props_glb, "prop_stone_pedestal")
 	if ped_mesh == null:
 		ped_mesh = game.landscape._extract_mesh(props_glb, "prop_stone_pedestal")
@@ -128,8 +152,8 @@ func _build_static_anchors():
 	var desert_stash_mesh: Mesh = game.landscape._extract_mesh(v92_glb, "ahsarah_desert_stash")
 	drop_case_mesh = game.landscape._extract_mesh(props_glb, "prop_squad_drop_case")
 
-	var active_loose: Array = JINGTANG_LOOSE_SPOTS if is_jt else (AHSARAH_LOOSE_SPOTS if is_ah else LOOSE_SPOTS)
-	var active_nests: Array = JINGTANG_NEST_SPOTS if is_jt else (AHSARAH_NEST_SPOTS if is_ah else NEST_SPOTS)
+	var active_loose: Array = CHENGZHUANG_LOOSE_SPOTS if is_cz else (JINGTANG_LOOSE_SPOTS if is_jt else (AHSARAH_LOOSE_SPOTS if is_ah else LOOSE_SPOTS))
+	var active_nests: Array = CHENGZHUANG_NEST_SPOTS if is_cz else (JINGTANG_NEST_SPOTS if is_jt else (AHSARAH_NEST_SPOTS if is_ah else NEST_SPOTS))
 
 	# 1) Sculpted Stone Pedestals (top y = 0.44m)
 	for idx_l in active_loose.size():
@@ -141,7 +165,7 @@ func _build_static_anchors():
 		elif spec.id == "ah_loose_helipad":
 			# Sit flush atop the v0.9.7 solid concrete helipad deck (+0.33m above plateau terrain)!
 			gp.y += 0.33
-		elif not is_ah and game.active_layout.is_in_yanxia_cave_interior(gp.x, gp.z, 0.5):
+		elif not is_ah and not is_jt and not is_cz and game.active_layout.is_in_yanxia_cave_interior(gp.x, gp.z, 0.5):
 			gp.y = float(game.active_layout.CAVE_FLOOR_Y) + 0.026
 		root.position = gp
 		root.set_meta("world_loot_kind", "loose")
@@ -174,7 +198,7 @@ func _build_static_anchors():
 		var nspec: Dictionary = active_nests[idx_n]
 		var nroot := Node3D.new()
 		var ngp: Vector3 = game.active_layout.on_ground(nspec.at)
-		if not is_ah and game.active_layout.is_in_yanxia_cave_interior(ngp.x, ngp.z, 0.5):
+		if not is_ah and not is_jt and not is_cz and game.active_layout.is_in_yanxia_cave_interior(ngp.x, ngp.z, 0.5):
 			ngp.y = float(game.active_layout.CAVE_FLOOR_Y) + 0.026
 		nroot.position = ngp
 		nroot.set_meta("world_loot_kind", "nest")
