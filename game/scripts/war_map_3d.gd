@@ -38,14 +38,15 @@ const LANDMARKS := {
 			"id": "jingtang_school",
 			"code": "SEC-01B",
 			"title": "鲸塘中心小学",
-			"badge": "鲸塘中心小学（暂未开放）",
-			"subtitle": "暂未开放 · 后续版本规划中",
+			"badge": "鲸塘中心小学（机密独占）",
+			"subtitle": "已开放 · 机密单词派对大副本（无普通模式）",
 			"uv": Vector2(0.27, 0.70),
 			"icon_3d": "school_crest",
-			"open": false,
-			"map_id": "yanshan",
-			"accent": Color("7cc8dc"),
-			"desc": "【暂未开放 · 规划中】位于烟山西麓山脚的乡土校园与操场。未来版本将开放校园情景英语互动与课堂词汇支线探索，敬请期待！",
+			"open": true,
+			"map_id": "jingtang",
+			"confidential_only": true,
+			"accent": Color("ff9e4a"),
+			"desc": "【机密模式独占 · 20分钟大型校园副本】橘色小瓷砖主楼与分布式后院矮楼构成真实校园！参加教室黑板三关互动、60秒操场同学单词射击赛、击退后院雾隐帮物资窃贼；更可应班主任韩老师之邀，在「天穹圣殿」迎战四阶段巨型女性机甲首领【天空圣斗士】与三大全屏演示大招！",
 		},
 		{
 			"id": "chengzhuang_port",
@@ -714,7 +715,7 @@ func _rebuild_pins():
 
 		var holder := Control.new()
 		holder.mouse_filter = Control.MOUSE_FILTER_PASS
-		var pill_w := 206 if effective_open else 224
+		var pill_w := 262 if lid == "jingtang_school" else (206 if effective_open else 224)
 		holder.size = Vector2(pill_w, 46)
 		pins_layer.add_child(holder)
 
@@ -828,7 +829,7 @@ func set_theater(theater: String, emit_signal_now: bool = true):
 		theater_code_lbl.text = "SAT-LINK // SEC-01 · 江南山地三维作战沙盘"
 		theater_code_lbl.add_theme_color_override("font_color", Color("5ef5c0"))
 		theater_header_lbl.text = "烟山行动 · 江南山地立体战区沙盘"
-		theater_sub_lbl.text = "中上【烟山基地】已开放出击 · 左下【鲸塘中心小学】与右中【诚庄村河港】待后续开放"
+		theater_sub_lbl.text = "中上【烟山基地】与左下【鲸塘中心小学（机密独占）】已开放出击 · 右中【诚庄村河港】待后续开放"
 		live_coord_lbl.text = "GRID 31.24°N 119.48°E // YANSHAN VALLEY"
 		if is_instance_valid(sun_light):
 			sun_light.light_color = Color("fff6e6")

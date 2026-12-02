@@ -33,6 +33,30 @@ func _ensure_desert_spawned():
 	_reset_desert_wildlife_state()
 
 func set_active_map(map_id: String):
+	if map_id == "jingtang":
+		active_map_id = "jingtang"
+		map_enabled = false
+		visible = false
+		if is_instance_valid(yanshan_root):
+			yanshan_root.visible = false
+		if is_instance_valid(ahsarah_root):
+			ahsarah_root.visible = false
+		for a in animals:
+			if is_instance_valid(a.area):
+				a.area.collision_layer = 0
+		for eg in sky_egrets:
+			if is_instance_valid(eg.area):
+				eg.area.collision_layer = 0
+		for f in flora_nodes:
+			if is_instance_valid(f):
+				f.visible = false
+		for da in desert_animals:
+			if is_instance_valid(da.area):
+				da.area.collision_layer = 0
+		for df in desert_falcons:
+			if is_instance_valid(df.area):
+				df.area.collision_layer = 0
+		return
 	active_map_id = "ahsarah" if map_id == "ahsarah" else "yanshan"
 	map_enabled = true
 	visible = true

@@ -38,7 +38,7 @@ func run():
 	await frames(4)
 
 	# 1. Fresh save strictly locks Ahsarah Fortress until unlocked via Yanxia Cave or Settings toggle
-	verify(game.VERSION == "0.10.0_dev1" and game.active_map_id == "yanshan", "v0.10.0_dev1 boots cleanly on Yanshan Base")
+	verify(game.VERSION == "0.10.0_dev2" and game.active_map_id == "yanshan", "v0.10.0_dev2 boots cleanly on Yanshan Base")
 	verify(game.rules.is_map_unlocked("yanshan") and not game.rules.is_map_unlocked("ahsarah"), "Ahsarah Fortress starts locked on a clean save")
 	verify(not game.switch_map("ahsarah"), "switch_map('ahsarah') cleanly refuses while locked")
 	verify(is_instance_valid(game.landscape) and is_instance_valid(game.landscape.dimensional_rift_node), "Yanxia Ancient Cave mounts sculpted Dimensional Rift Wall ('次元石壁') behind skylight")
@@ -498,7 +498,10 @@ func run():
 	await frames(2)
 	verify(game.war_map.current_theater == "yanshan" and game.war_map.pin_buttons.has("yanshan_base") and game.war_map.pin_buttons.has("jingtang_school") and game.war_map.pin_buttons.has("chengzhuang_port"), "v0.9.6: Yanshan 3D War Map displays 烟山基地, 鲸塘中心小学 & 诚庄村河港 3D beacon pins")
 	game.war_map.select_landmark("jingtang_school")
-	verify(game.selected_landmark_id == "jingtang_school" and game.deploy_back_btn.visible and not game.start_button.visible, "v0.9.6: Selecting locked placeholder landmark shows coming-soon brief and return button")
+	verify(game.selected_landmark_id == "jingtang_school" and game.active_map_id == "jingtang" and game.confidential_button.visible and not game.start_button.visible and not game.practice_button.visible, "v0.10.0_dev2: Selecting SEC-01B Jingtang Primary School exposes Confidential-Only deploy with zero Normal Mode")
+	game.war_map.select_landmark("chengzhuang_port")
+	verify(game.selected_landmark_id == "chengzhuang_port" and game.deploy_back_btn.visible and not game.start_button.visible, "v0.9.6: Selecting locked placeholder landmark shows coming-soon brief and return button")
+	game.switch_map("yanshan")
 	game._select_nav_theater("ahsarah")
 	await frames(2)
 	verify(game.war_map.current_theater == "ahsarah" and game.war_map.pin_buttons.has("ahsarah_fortress") and game.war_map.pin_buttons.has("brakkesh_oldtown") and game.war_map.pin_buttons.has("space_city"), "v0.9.6: Ahsarah 3D War Map displays 阿萨拉堡垒, 巴克什古城外围 & 哈夫克航天禁区 3D beacon pins")

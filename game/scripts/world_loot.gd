@@ -69,6 +69,25 @@ const AHSARAH_NEST_SPOTS = [
 	{"id": "ah_nest_dam_overlook", "title": "大坝泄洪口东坪暗格", "at": Vector3(30.5, 0.0, -134.5), "kind": "desert_stash"}
 ]
 
+# v0.10.0_dev2 Hand-verified Jingtang Primary School campus loose tables & hidden schoolbook stashes!
+const JINGTANG_LOOSE_SPOTS = [
+	{"id": "jt_loose_gate", "title": "校门传达室英文邮台", "at": Vector3(7.2, 0.0, 48.0), "y_off": 0.44, "pedestal": true, "high": false},
+	{"id": "jt_loose_plaza", "title": "升旗广场西侧书架台", "at": Vector3(-11.0, 0.0, 29.0), "y_off": 0.44, "pedestal": true, "high": true},
+	{"id": "jt_loose_class", "title": "主楼一楼教室图书角", "at": Vector3(-5.8, 0.0, 5.5), "y_off": 0.44, "pedestal": true, "high": true},
+	{"id": "jt_loose_lab", "title": "后院实验楼科普物资台", "at": Vector3(-24.5, 0.0, -30.5), "y_off": 0.44, "pedestal": true, "high": true},
+	{"id": "jt_loose_hall", "title": "后院荣誉室奖牌展台", "at": Vector3(16.5, 0.0, -34.0), "y_off": 0.44, "pedestal": true, "high": true},
+	{"id": "jt_loose_bball", "title": "东侧篮球场补给长凳", "at": Vector3(23.0, 0.0, 16.0), "y_off": 0.44, "pedestal": true, "high": false}
+]
+
+const JINGTANG_NEST_SPOTS = [
+	{"id": "jt_nest_gate_tree", "title": "校门香樟花坛秘密书包", "at": Vector3(-13.2, 0.0, 46.5), "kind": "nest"},
+	{"id": "jt_nest_east_court", "title": "篮球场角落彩绘储物罐", "at": Vector3(41.0, 0.0, 22.0), "kind": "crevice"},
+	{"id": "jt_nest_rear_west", "title": "实验楼北墙香樟树窝", "at": Vector3(-28.0, 0.0, -44.0), "kind": "nest"},
+	{"id": "jt_nest_rear_mid", "title": "荣誉室后窗花池暗格", "at": Vector3(0.0, 0.0, -44.5), "kind": "crevice"},
+	{"id": "jt_nest_sports_east", "title": "东角器材室跳绳箱暗格", "at": Vector3(38.5, 0.0, -28.0), "kind": "crevice"},
+	{"id": "jt_nest_track_south", "title": "西操场跑道南端绿植窝", "at": Vector3(-57.0, 0.0, 28.0), "kind": "nest"}
+]
+
 var game
 var rng := RandomNumberGenerator.new()
 var loose_nodes: Array = []
@@ -100,7 +119,8 @@ func _build_static_anchors():
 	var props_glb := "res://assets/slice/v064_world_props.glb"
 	var v92_glb := "res://assets/slice/v092_tactical_pickups.glb"
 	var is_ah: bool = game.is_ahsarah_map()
-	var ped_mesh: Mesh = game.landscape._extract_mesh(v92_glb, "ahsarah_loot_table") if is_ah else game.landscape._extract_mesh(props_glb, "prop_stone_pedestal")
+	var is_jt: bool = game.is_jingtang_map()
+	var ped_mesh: Mesh = game.landscape._extract_mesh(v92_glb, "ahsarah_loot_table") if (is_ah or is_jt) else game.landscape._extract_mesh(props_glb, "prop_stone_pedestal")
 	if ped_mesh == null:
 		ped_mesh = game.landscape._extract_mesh(props_glb, "prop_stone_pedestal")
 	var nest_mesh: Mesh = game.landscape._extract_mesh(props_glb, "prop_bird_nest")
@@ -108,8 +128,8 @@ func _build_static_anchors():
 	var desert_stash_mesh: Mesh = game.landscape._extract_mesh(v92_glb, "ahsarah_desert_stash")
 	drop_case_mesh = game.landscape._extract_mesh(props_glb, "prop_squad_drop_case")
 
-	var active_loose: Array = AHSARAH_LOOSE_SPOTS if is_ah else LOOSE_SPOTS
-	var active_nests: Array = AHSARAH_NEST_SPOTS if is_ah else NEST_SPOTS
+	var active_loose: Array = JINGTANG_LOOSE_SPOTS if is_jt else (AHSARAH_LOOSE_SPOTS if is_ah else LOOSE_SPOTS)
+	var active_nests: Array = JINGTANG_NEST_SPOTS if is_jt else (AHSARAH_NEST_SPOTS if is_ah else NEST_SPOTS)
 
 	# 1) Sculpted Stone Pedestals (top y = 0.44m)
 	for idx_l in active_loose.size():

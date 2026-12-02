@@ -112,9 +112,54 @@ var fear_bark_global_cd: float = 0.0
 var _prewarmed_maps: Dictionary = {}
 var _prewarm_rig: Node3D = null
 var _prewarm_frames_left: int = 0
+var event_isolated: bool = false
+
+func is_campus_event_isolated() -> bool:
+	if event_isolated:
+		return true
+	if is_instance_valid(game) and is_instance_valid(game.sky_saintess) and game.sky_saintess.raid_active:
+		return true
+	if is_instance_valid(game) and is_instance_valid(game.jingtang_events) and (game.jingtang_events.is_in_classroom() or game.jingtang_events.race_active):
+		return true
+	return false
+
+func set_event_isolation(on: bool):
+	event_isolated = on
+	if on:
+		if zone >= 0:
+			disengage_active_camp(false)
+		preview_zone = -1
+		rage_hunt_left = 0.0
+		rage_hunt_zone = -1
+		rage_left = 0.0
+		prompt_timer_left = 0.0
+		prompt_reveal_left = 0.0
+		prompt_reveal_zone = -1
+		# Purge all outdoor enemy danger rings, fire zones, sword waves, projectiles & sonic rings
+		for arr in [danger_rings, sword_waves, fire_zones, boss_projectiles, sonic_rings]:
+			for item in arr:
+				if item is Dictionary and item.has("node") and is_instance_valid(item.node):
+					item.node.queue_free()
+			arr.clear()
+		for z_key in troops.keys():
+			for s in troops[z_key]:
+				if is_instance_valid(s) and not s.defeated and s.has_method("set_event_suspended"):
+					s.set_event_suspended(true)
+	else:
+		# Only restore outdoor Mistbound troops if NO other campus event is still holding isolation!
+		if is_campus_event_isolated():
+			return
+		for z_key in troops.keys():
+			if zone_cleared.get(z_key, false):
+				continue
+			for s in troops[z_key]:
+				if is_instance_valid(s) and not s.defeated and s.has_method("set_event_suspended"):
+					s.set_event_suspended(false)
+		show_question()
 
 func begin():
 	stop()
+	event_isolated = false
 	stage = Stage.FIELD
 	field_hits = 0
 	field_answers = 0
@@ -353,15 +398,21 @@ func _mark_zone_cleared(z_idx: int):
 		var zinfo := zone_info(z_idx)
 		if str(zinfo.get("id", "")) == "substation" or str(zinfo.get("title", "")).contains("变电站"):
 			game.rules.inc_lore_stat("substation_cleared", 1)
+	elif game.rules.active_map == "jingtang":
+		if is_instance_valid(game.jingtang_events):
+			game.jingtang_events.on_ambush_zone_cleared(z_idx)
 	else:
 		game.rules.inc_lore_stat("camps_cleared_yanshan", 1)
 	game._sync_question()
-	game._notice("★ 已彻底肃清【%s】全部 3 波守军！+%d 积分 · 医疗包+1 备弹+%d（已攻克 %d/%d 营地，撤离需%d处）" % [
-		zone_info(z_idx).title, game.Rules.OUTPOST_CLEAR_SCORE, clear_ammo,
+	var w_cnt := int(waves_target.get(z_idx, WAVES_PER_CAMP))
+	game._notice("★ 已彻底肃清【%s】全部 %d 波守军！+%d 积分 · 医疗包+1 备弹+%d（已攻克 %d/%d 处，撤离需%d处）" % [
+		zone_info(z_idx).title, w_cnt, game.Rules.OUTPOST_CLEAR_SCORE, clear_ammo,
 		game.rules.outposts_cleared, game.active_layout.COMBAT_ZONES.size(), game.Rules.REQUIRED_OUTPOSTS
 	], game.MINT)
 
-func _roll_wave_squad_size(_z_idx: int, _wave_idx: int) -> int:
+func _roll_wave_squad_size(z_idx: int, _wave_idx: int) -> int:
+	if game.is_jingtang_map():
+		return clampi(int(zone_info(z_idx).get("squad", 3)), 2, 4)
 	if game.rules.is_confidential():
 		return shot_rng.randi_range(CONF_MIN_SQUAD, CONF_MAX_SQUAD)
 	return shot_rng.randi_range(NORMAL_MIN_SQUAD, NORMAL_MAX_SQUAD)
@@ -373,7 +424,7 @@ func _squad_archetypes(z_idx: int, wave_idx: int, count: int = 4) -> Array:
 	elif z_idx == 1:
 		template = [Soldier.Archetype.SNIPER_GUARD, Soldier.Archetype.SCOUT_DRONE, Soldier.Archetype.ASSAULT_BOT, Soldier.Archetype.SCOUT_DRONE, Soldier.Archetype.SNIPER_GUARD, Soldier.Archetype.ASSAULT_BOT]
 	elif z_idx == 2:
-		if wave_idx == 0 and not game.rules.boss_defeated:
+		if wave_idx == 0 and not game.rules.boss_defeated and bool(zone_info(z_idx).get("boss", false)):
 			template = [Soldier.Archetype.BOSS_WARDEN, Soldier.Archetype.SNIPER_GUARD, Soldier.Archetype.SCOUT_DRONE, Soldier.Archetype.ASSAULT_BOT, Soldier.Archetype.SCOUT_DRONE, Soldier.Archetype.ASSAULT_BOT]
 		else:
 			template = [Soldier.Archetype.SNIPER_GUARD, Soldier.Archetype.ASSAULT_BOT, Soldier.Archetype.SCOUT_DRONE, Soldier.Archetype.SNIPER_GUARD, Soldier.Archetype.ASSAULT_BOT, Soldier.Archetype.SCOUT_DRONE]
@@ -399,6 +450,32 @@ func _build_tactical_cover(at: Vector3, index: int, low_front: bool):
 	var root = Node3D.new()
 	root.position = Vector3(at.x, base_y, at.z)
 	arena.add_child(root)
+
+	if game.is_jingtang_map():
+		# v0.10.0_dev2 Primary School Campus Tactical Barricades (orange-tile planter + blue/wood gym crates — zero Jiangnan walls!)
+		var tile_m := StandardMaterial3D.new()
+		tile_m.albedo_color = Color("e2c6b4")
+		tile_m.albedo_texture = load("res://assets/slice/jingtang_orange_tile_albedo.jpg")
+		tile_m.uv1_scale = Vector3(1.4, 1.0, 1.0)
+		tile_m.roughness = 0.56
+		var gym_blue := StandardMaterial3D.new()
+		gym_blue.albedo_color = Color("2e6da4") if index % 2 == 0 else Color("c87c38")
+		gym_blue.roughness = 0.72
+		var cap_cream := StandardMaterial3D.new()
+		cap_cream.albedo_color = Color("ece6da")
+		cap_cream.roughness = 0.62
+		var c_box: MeshInstance3D = game._mesh_box(root, Vector3(0, merlon_h * 0.5, 0), Vector3(1.06, merlon_h, 0.88), Color.WHITE, true)
+		c_box.material_override = gym_blue
+		var w_box: MeshInstance3D = game._mesh_box(root, Vector3(0, wing_h * 0.5, 0), Vector3(2.12, wing_h, 0.84), Color.WHITE, true)
+		w_box.material_override = tile_m
+		var top_c: MeshInstance3D = game._mesh_box(root, Vector3(0, merlon_h + 0.05, 0), Vector3(1.12, 0.10, 0.94), Color.WHITE)
+		top_c.material_override = cap_cream
+		for sx in [-0.78, 0.78]:
+			var w_cap: MeshInstance3D = game._mesh_box(root, Vector3(sx, wing_h + 0.04, 0), Vector3(0.56, 0.08, 0.90), Color.WHITE)
+			w_cap.material_override = cap_cream
+		var warn_s: MeshInstance3D = game._mesh_box(root, Vector3(0, merlon_h - 0.14, 0), Vector3(1.09, 0.07, 0.91), Color("f2b830"))
+		warn_s.material_override.roughness = 0.72
+		return
 
 	if game.is_ahsarah_map():
 		# v0.9.2 Ahsarah Desert Sandstone & Sandbag Tactical Parapet (replaces Jiangnan white plaster on Ahsarah!)
@@ -721,7 +798,7 @@ func _deploy():
 		zone_respawn_grace[z_idx] = 0.0
 		zone_reinforce_left[z_idx] = 0.0
 		var covers := []
-		var custom_slots: Array = game.active_layout.COMBAT_COVER_POSITIONS[z_idx] if (game.is_ahsarah_map() and z_idx < game.active_layout.COMBAT_COVER_POSITIONS.size()) else []
+		var custom_slots: Array = game.active_layout.COMBAT_COVER_POSITIONS[z_idx] if ((game.is_ahsarah_map() or game.is_jingtang_map()) and z_idx < game.active_layout.COMBAT_COVER_POSITIONS.size()) else []
 		for i in CAMP_COVER_COUNT:
 			var barrier: Vector3
 			if i < custom_slots.size():
@@ -1057,6 +1134,8 @@ func spawn_pending_wave_now(z_idx: int):
 		zone_respawn_grace[z_idx] = WAVE_TRUCE_GRACE
 
 func engage_camp(z_idx: int, preserve_prompt: bool = false):
+	if is_campus_event_isolated():
+		return
 	if z_idx < 0 or z_idx >= game.active_layout.COMBAT_ZONES.size() or zone_cleared.get(z_idx, false):
 		return
 	if float(zone_reinforce_left.get(z_idx, 0.0)) > 0.0:
@@ -1184,7 +1263,7 @@ func _voice_group_for_zone(z_idx: int, prefer_boss: bool = false) -> String:
 	return "mistbound_soldier"
 
 func _update_proximity_voice_barks(delta: float):
-	if not in_field() or not is_instance_valid(game.player) or game.paused:
+	if not in_field() or not is_instance_valid(game.player) or game.paused or is_campus_event_isolated():
 		return
 	fear_bark_global_cd = maxf(0.0, fear_bark_global_cd - delta)
 	for zk in proximity_bark_cd.keys():
@@ -1529,9 +1608,10 @@ func update(delta: float):
 				sr.node.queue_free()
 			sonic_rings.remove_at(i)
 
-	if is_instance_valid(game.exploration) and game.exploration.safe():
+	if (is_instance_valid(game.exploration) and game.exploration.safe()) or is_campus_event_isolated():
 		if zone >= 0:
 			disengage_active_camp(false)
+		preview_zone = -1
 		return
 
 	if zone >= 0 and is_zone_engaged(zone):
@@ -2029,15 +2109,20 @@ func hit(collider) -> bool:
 	return hit_bullet(collider, "", Vector3.ZERO)
 
 func hit_bullet(collider, muzzle_id: String = "", _hit_pos: Vector3 = Vector3.ZERO) -> bool:
+	if is_campus_event_isolated():
+		return false
 	var soldier = _resolve_soldier_node(collider)
 	if not (soldier is Soldier) or soldier.defeated or zone_cleared.get(soldier.zone, false):
 		return false
 	var target_z: int = soldier.zone
 	if zone < 0 or not is_zone_engaged(zone):
-		# v0.8.1 #3: Support both close-range engagement & distant precision word sniping (preserving previewed prompt!)
+		# v0.8.1 #3 + v0.10.0_dev2: Close engagement & distant sniping; on Confidential Jingtang ANY hit immediately triggers ambush counterattack!
 		var d_camp := Vector2(game.player.position.x - zone_center(target_z).x, game.player.position.z - zone_center(target_z).z).length()
-		if d_camp <= zone_pursuit(target_z):
+		if d_camp <= zone_pursuit(target_z) or game.is_jingtang_map():
 			engage_camp(target_z, true)
+			if game.is_jingtang_map():
+				for rs in living_soldiers(target_z):
+					rs.begin_tactical_engagement(true)
 		else:
 			preview_zone = target_z
 			if prompt_reveal_left <= 0.0:
@@ -3253,7 +3338,10 @@ func reserve_attack(soldier = null) -> bool:
 			return false
 		attack_lock = 1.60 if wave_wrong_stacks <= 0 else 1.20
 		return true
-	attack_lock = 1.12 if wave_wrong_stacks <= 0 else 0.82
+	if game.is_jingtang_map():
+		attack_lock = 0.62 if wave_wrong_stacks <= 0 else 0.44
+	else:
+		attack_lock = 1.12 if wave_wrong_stacks <= 0 else 0.82
 	return true
 
 func active_threat_count() -> int:
@@ -3386,7 +3474,7 @@ func try_moving_suppression(soldier) -> bool:
 	var horiz_d := Vector2(soldier.position.x - game.player.position.x, soldier.position.z - game.player.position.z).length()
 	if horiz_d > soldier.attack_range() + 2.0 or not clear_shot(soldier.position):
 		return false
-	suppress_lock = 0.92 if is_single_attacker_mode() else 0.48
+	suppress_lock = 0.92 if is_single_attacker_mode() else (0.34 if game.is_jingtang_map() else 0.48)
 	moving_suppression_shots += 1
 	strike(soldier, true)
 	return true

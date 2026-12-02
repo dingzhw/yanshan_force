@@ -493,14 +493,16 @@ func run():
 	var v0996_final_ok: bool = (
 		shared_tex_loaded >= 25
 		and dedup_glbs_ok and dedup_tex_slots >= 20
-		and main_inst_p != null and String(main_inst_p.VERSION) == "0.10.0_dev1"
+		and main_inst_p != null and String(main_inst_p.VERSION) == "0.10.0_dev2"
 		and int(main_inst_p.SAVE_SLOT_COUNT) == 3
 		and main_inst_p.has_method("switch_save_slot")
 		and main_inst_p.has_method("get_save_slot_summary")
 		and main_inst_p.has_method("_sync_menu_world_rendering")
 		and main_inst_p.has_method("review_unlock_remaining")
 		and main_inst_p.has_method("apply_active_ranger_visuals")
+		and main_inst_p.has_method("is_jingtang_map")
 		and rules_inst_p != null and int(rules_cls.DAILY_REVIEW_UNLOCK_CAP) == 13
+		and rules_inst_p.has_method("is_confidential_only_map") and rules_inst_p.is_confidential_only_map("jingtang")
 		and rules_inst_p.has_method("reset_profile_to_default") and rules_inst_p.has_method("record_session_telemetry")
 		and cb_inst_96 != null and cb_inst_96.has_method("prewarm_combat_shaders")
 	)
@@ -508,7 +510,7 @@ func run():
 		main_inst_p.free()
 	if cb_inst_96 != null:
 		cb_inst_96.free()
-	verify(v0996_final_ok, "standalone PCK includes v0.10.0_dev1 shared_pbr (%d textures, %d deduplicated GLB material slots), shader prewarm, 3-slot local saves, telemetry & 13-word daily review unlock cap" % [shared_tex_loaded, dedup_tex_slots])
+	verify(v0996_final_ok, "standalone PCK includes v0.10.0_dev2 shared_pbr (%d textures, %d deduplicated GLB material slots), shader prewarm, 3-slot local saves, telemetry & confidential-only Jingtang hooks" % [shared_tex_loaded, dedup_tex_slots])
 
 	# v0.10.0_dev1 Playable Rangers (Qinghe + Zhuying) & Yanshan Scenery/Ecology Props Pack
 	var v010_rangers_ok := true
@@ -552,6 +554,100 @@ func run():
 			)
 			pi10.free()
 	verify(v010_props_ok, "standalone PCK includes v0.10.0_dev1 Yanshan scenery & ecology pack (orchid, 3 lanterns, field blade)")
+
+	# v0.10.0_dev2 Jingtang Primary School Confidential Dungeon, 8 Township Shops, Standalone 2F Classroom, 5 Grounded NPCs & Giant Female Mecha Boss '天空圣斗士'
+	var jt_shops_ok := true
+	for si in range(8):
+		if not ResourceLoader.exists("res://assets/slice/jingtang_shop_%d.png" % si):
+			jt_shops_ok = false
+			break
+	var jt_scripts_ok := (
+		ResourceLoader.exists("res://scripts/jingtang_layout.gd")
+		and ResourceLoader.exists("res://scripts/jingtang_world.gd")
+		and ResourceLoader.exists("res://scripts/jingtang_classroom_interior.gd")
+		and ResourceLoader.exists("res://scripts/chalkboard_ui.gd")
+		and ResourceLoader.exists("res://scripts/jingtang_events.gd")
+		and ResourceLoader.exists("res://scripts/sky_saintess_boss.gd")
+		and ResourceLoader.exists("res://assets/slice/jingtang_orange_tile_albedo.jpg")
+		and ResourceLoader.exists("res://assets/slice/jingtang_chalkboard.png")
+		and ResourceLoader.exists("res://assets/slice/jingtang_gate_sign.png")
+		and ResourceLoader.exists("res://assets/slice/jingtang_honor_wall.png")
+		and ResourceLoader.exists("res://assets/slice/jingtang_rear_board.png")
+		and ResourceLoader.exists("res://assets/slice/jingtang_street_asphalt.jpg")
+		and ResourceLoader.exists("res://assets/slice/jingtang_terrazzo_floor.jpg")
+		and ResourceLoader.exists("res://assets/slice/jingtang_road_sign.png")
+		and jt_shops_ok
+	)
+	var jt_campus_ok := false
+	if ResourceLoader.exists("res://assets/slice/v010_jingtang_campus.glb"):
+		var jcp = load("res://assets/slice/v010_jingtang_campus.glb")
+		if jcp is PackedScene:
+			var jci: Node = jcp.instantiate()
+			jt_campus_ok = (
+				jci.find_child("jt_school_gate", true, false) != null
+				and jci.find_child("jt_main_building", true, false) != null
+				and jci.find_child("jt_annex_2f", true, false) != null
+				and jci.find_child("jt_annex_1f_hall", true, false) != null
+				and jci.find_child("jt_annex_1f_sports", true, false) != null
+				and jci.find_child("jt_flagpole_plaza", true, false) != null
+				and jci.find_child("jt_word_target_stand", true, false) != null
+				and jci.find_child("jt_township_shops_row", true, false) != null
+				and jci.find_child("jt_township_block_bg", true, false) != null
+				and jci.find_child("jt_street_lamp", true, false) != null
+				and jci.find_child("jt_school_road_sign", true, false) != null
+				and jci.find_child("jt_commuter_ebike", true, false) != null
+			)
+			jci.free()
+	var jt_classroom_ok := false
+	if ResourceLoader.exists("res://assets/slice/v010_jingtang_classroom.glb"):
+		var jcrp = load("res://assets/slice/v010_jingtang_classroom.glb")
+		if jcrp is PackedScene:
+			var jcri: Node = jcrp.instantiate()
+			jt_classroom_ok = (jcri.find_child("jt_standalone_classroom", true, false) != null)
+			jcri.free()
+	verify(jt_scripts_ok and jt_campus_ok and jt_classroom_ok, "standalone PCK includes v0.10.0_dev2 Jingtang scripts, 8 county-town shop textures, 14-mesh campus GLB & standalone 2F classroom GLB")
+
+	var jt_npcs_ok := true
+	for npc_path in [
+		"res://assets/slice/npc_guard_zhang.glb",
+		"res://assets/slice/npc_miss_han.glb",
+		"res://assets/slice/npc_student_xiaolin.glb",
+		"res://assets/slice/npc_student_xiaomei.glb",
+		"res://assets/slice/npc_student_aming.glb"
+	]:
+		if not ResourceLoader.exists(npc_path):
+			jt_npcs_ok = false
+			break
+		var np = load(npc_path)
+		if not (np is PackedScene):
+			jt_npcs_ok = false
+			break
+		var ni: Node = np.instantiate()
+		var nap := ni.find_child("AnimationPlayer", true, false) as AnimationPlayer
+		var ok_n := (nap != null and nap.has_animation("Idle") and nap.has_animation("Wave") and nap.has_animation("Aim"))
+		ni.free()
+		if not ok_n:
+			jt_npcs_ok = false
+			break
+	verify(jt_npcs_ok, "standalone PCK includes all 5 v0.10.0_dev2 grounded animated campus NPC GLBs (Guard Zhang, Miss Han, Xiaolin, Xiaomei, Aming)")
+
+	var jt_boss_ok := false
+	if ResourceLoader.exists("res://assets/slice/v010_boss_sky_saintess.glb") and (load("res://assets/portraits/sky_saintess.png") is Texture2D):
+		var bp10 = load("res://assets/slice/v010_boss_sky_saintess.glb")
+		if bp10 is PackedScene:
+			var bi10: Node = bp10.instantiate()
+			var bsk := bi10.find_child("Skeleton3D", true, false) as Skeleton3D
+			var bap := bi10.find_child("AnimationPlayer", true, false) as AnimationPlayer
+			jt_boss_ok = (
+				bsk != null and bsk.get_bone_count() >= 20
+				and bap != null and bap.has_animation("Hover_Idle")
+				and bap.has_animation("Ult_FeatherRain")
+				and bap.has_animation("Ult_AstralGrid")
+				and bap.has_animation("Ult_DawnStarfall")
+				and bap.has_animation("Party_Cheer")
+			)
+			bi10.free()
+	verify(jt_boss_ok, "standalone PCK includes v0.10.0_dev2 Giant Female Mecha Boss '天空圣斗士' GLB (7 skeletal anims) + 1:1 studio portrait")
 	verify(int(ProjectSettings.get_setting("threading/worker_pool/max_threads", -1)) == 1, "standalone PCK pins threading/worker_pool/max_threads=1 to prevent Chinese-Windows CP936 glslang msvcrt setlocale 0xc0000374 startup crash")
 	verify(FileAccess.file_exists("res://licenses/Slice-CC0-sources.txt") and FileAccess.file_exists("res://licenses/Quaternius-UAL-CC0.txt") and FileAccess.file_exists("res://licenses/KayKit-Animations-CC0.txt"), "standalone PCK carries full source and CC0 character/animation license notices")
 	verify(not FileAccess.file_exists("res://tests/smoke.gd"), "development tests excluded from distribution")

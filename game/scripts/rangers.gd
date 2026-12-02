@@ -360,7 +360,10 @@ func _build_camp_npc():
 
 func reposition_camp_npc():
 	if is_instance_valid(camp_npc_node):
-		camp_npc_node.position = game.active_layout.on_ground(game.active_layout.SPAWN + Vector3(3.6, 0.0, -2.3))
+		var show_chen: bool = not (is_instance_valid(game) and game.has_method("is_jingtang_map") and game.is_jingtang_map())
+		camp_npc_node.visible = show_chen
+		if show_chen:
+			camp_npc_node.position = game.active_layout.on_ground(game.active_layout.SPAWN + Vector3(3.6, 0.0, -2.3))
 
 func _build_modal_ui():
 	modal_overlay = Control.new()
@@ -541,7 +544,8 @@ func reset_for_run(is_combat: bool, is_prologue: bool):
 			sw.node.queue_free()
 	shockwaves.clear()
 	if is_instance_valid(camp_npc_node):
-		camp_npc_node.visible = not is_prologue
+		var hide_jt: bool = is_instance_valid(game) and game.has_method("is_jingtang_map") and game.is_jingtang_map()
+		camp_npc_node.visible = (not is_prologue) and (not hide_jt)
 	if is_combat and not is_prologue:
 		active_bounty = BOUNTY_POOL[rng.randi_range(0, BOUNTY_POOL.size() - 1)].duplicate(true)
 	else:

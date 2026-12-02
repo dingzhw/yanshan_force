@@ -7,13 +7,42 @@ const INTEL_IDS = ["intel_container", "intel_cleft", "intel_cave", "intel_roof"]
 const SECRET_EVENT_IDS = ["intel_container", "intel_cleft", "intel_cave", "intel_roof", "recon_radio", "airdrop_beacon"]
 const HERITAGE_IDS = ["cliff_inscription", "cave_mural", "cave_hearth"]
 const AHSARAH_EXPLORE_IDS = ["ahsarah_oasis", "ahsarah_cement", "ahsarah_bazaar", "ahsarah_substation", "ahsarah_fortress", "ahsarah_dam"]
+const JINGTANG_EXPLORE_IDS = ["jingtang_gate", "jingtang_classroom", "jingtang_garden", "jingtang_bleachers"]
 const SPELL_CHALLENGE_IDS = [
 	"english", "intel_container", "intel_cleft", "intel_cave", "intel_roof",
 	"recon_radio", "airdrop_beacon", "cliff_inscription", "cave_mural", "cave_hearth",
 	"dimensional_rift",
-	"ahsarah_oasis", "ahsarah_cement", "ahsarah_bazaar", "ahsarah_substation", "ahsarah_fortress", "ahsarah_dam"
+	"ahsarah_oasis", "ahsarah_cement", "ahsarah_bazaar", "ahsarah_substation", "ahsarah_fortress", "ahsarah_dam",
+	"jingtang_gate", "jingtang_classroom", "jingtang_garden", "jingtang_bleachers"
 ]
-const DEEP_REWARD_IDS = ["cave_hearth", "cave_mural", "airdrop_beacon", "ahsarah_fortress", "ahsarah_dam"]
+const DEEP_REWARD_IDS = ["cave_hearth", "cave_mural", "airdrop_beacon", "ahsarah_fortress", "ahsarah_dam", "jingtang_classroom"]
+
+const JINGTANG_LORE_SPECS := {
+	"jingtang_gate": {
+		"title": "鲸塘镇校前街 · 八间商铺与校园导览",
+		"lore": "【鲸塘镇校前街见闻】走出鲸塘中心小学校门斑马线，正对面是一整排一间挨一间的县镇小店：文博书店、鲸塘便民超市、老周五金水暖店、菜鸟驿站快递、阿香早餐包子铺、康泰大药房、新时尚理发店和诚心修车行！早上同学常在书店和快递点前丢三落四，记得帮门卫张大叔留心失物哦！",
+		"reward_score": 25,
+		"reward_title": "校前街文化通行卡"
+	},
+	"jingtang_classroom": {
+		"title": "教学主楼一楼大厅 · 荣誉墙与楼梯指引",
+		"lore": "【教学楼大厅荣誉榜】橘色小瓷砖贴面的四层教学主楼一楼是宽敞的门厅与校训荣誉墙「勤学·善思·乐群·强体」。从大厅左右两侧楼梯间按 [F] 即可上楼进入独立加载的二楼五年级（1）班教室——班长小林和英语课代表小美都在教室里等你！",
+		"reward_score": 30,
+		"reward_title": "教学楼荣誉纪念卡"
+	},
+	"jingtang_garden": {
+		"title": "后院香樟廊 · 雾隐机密窃贼警告",
+		"lore": "【校园保安室警报】机密模式下，三伙机动极强的雾隐帮精锐窃贼分头潜入了东侧篮球场、后院实验楼与东角体育器材室！他们会主动冲锋包抄并交叉压制，切忌原地站桩，善用掩体与精准词盾反击！",
+		"reward_score": 30,
+		"reward_title": "校园巡逻荣誉贴纸"
+	},
+	"jingtang_bleachers": {
+		"title": "西操场看台 · 天空圣斗士机甲涂鸦",
+		"lore": "【同学手绘涂鸦】操场看台黑板画着一尊 6 米高、展开六只蓝色光翼的女性机甲战士！旁边注着韩老师的留言：「老师扮演的天空圣斗士共有四个阶段、三大全屏演示大招，每完成一项校园七星任务都能在副本里获得护盾与备弹祝福哦！」",
+		"reward_score": 35,
+		"reward_title": "天空圣斗士手绘明信片"
+	}
+}
 
 const AHSARAH_LORE_SPECS := {
 	"ahsarah_oasis": {
@@ -125,7 +154,13 @@ func rebuild_for_map():
 		stockade_root = null
 	gate_plaque = null
 
-	if game.is_ahsarah_map():
+	if game.is_jingtang_map():
+		var jl = game.active_layout
+		_mark("jingtang_gate", jl.INTEL_GATE, "校前街 · 八间商铺与校园导览", Color("ffb25c"))
+		_mark("jingtang_classroom", jl.INTEL_CLASSROOM, "一楼大厅 · 校训荣誉墙导览", Color("8ef5c8"))
+		_mark("jingtang_garden", jl.INTEL_REAR_GARDEN, "后院香樟廊 · 雾隐窃贼线索", Color("ff8e6b"))
+		_mark("jingtang_bleachers", jl.INTEL_BLEACHERS, "西操场看台 · 天空圣斗士涂鸦", Color("6ce6ff"))
+	elif game.is_ahsarah_map():
 		var al = game.active_layout
 		_mark("ahsarah_oasis", al.INTEL_OASIS, "绿洲前哨 · G.T.I. 跨界简报", Color("56e8ff"))
 		_mark("ahsarah_cement", al.INTEL_CEMENT, "水泥厂 · 哈夫克征水密令", Color("ffd15c"))
@@ -382,7 +417,7 @@ func _mark(id: String, at: Vector3, label: String, color: Color):
 		h_ring.position = Vector3(0.0, 0.05, 0.0)
 		h_ring.material_override = game._material(color, true)
 		node.add_child(h_ring)
-	elif id in AHSARAH_EXPLORE_IDS:
+	elif id in AHSARAH_EXPLORE_IDS or id in JINGTANG_EXPLORE_IDS:
 		# Sleek sunlit desert tactical intel field terminal
 		game._mesh_box(node, Vector3(0, 0.45, 0), Vector3(0.62, 0.90, 0.48), Color("4e565e"), true)
 		var scr: MeshInstance3D = game._mesh_box(node, Vector3(0, 1.08, 0), Vector3(0.76, 0.46, 0.14), Color("16262e"), false)
@@ -643,6 +678,9 @@ func reset():
 	for aid in AHSARAH_EXPLORE_IDS:
 		states[aid] = false
 		states[aid + "_claimed"] = false
+	for jid in JINGTANG_EXPLORE_IDS:
+		states[jid] = false
+		states[jid + "_claimed"] = false
 	revealed_secrets = {}
 	radar_scan_active = false
 	busy = false
@@ -688,6 +726,17 @@ func reset():
 			"reward_title": str(spec.reward_title),
 		}
 		current_lore_snippets[aid] = str(spec.lore)
+	for jid in JINGTANG_EXPLORE_IDS:
+		var jspec: Dictionary = JINGTANG_LORE_SPECS[jid]
+		current_items[jid] = {
+			"title": str(jspec.title),
+			"question": str(jspec.lore),
+			"explanation": "校园笔记解读完成！已收进鲸塘单词派对纪念册并领取校园补给。",
+			"source": "鲸塘中心小学 · 175词教材随机拼写",
+			"reward_score": int(jspec.reward_score),
+			"reward_title": str(jspec.reward_title),
+		}
+		current_lore_snippets[jid] = str(jspec.lore)
 	_pick_random_spell_words()
 	if is_instance_valid(overlay):
 		overlay.hide()
@@ -952,6 +1001,13 @@ func _complete_solved_node(id: String, lead_prefix: String):
 		game.play_sfx("boss_phase", -8)
 		if game.has_method("unlock_ahsarah_map"):
 			game.unlock_ahsarah_map("dimensional_rift")
+	elif first_solve and id in JINGTANG_EXPLORE_IDS:
+		var j_pts := int(item.get("reward_score", 30))
+		game.rules.score += j_pts
+		game.play_sfx("cipher_unlock", -10)
+		game._notice("✦ 破译鲸塘校园与校前街线索！获得 +%d 撤离积分，校园七星探索推进！" % j_pts, game.GOLD)
+		if is_instance_valid(game.jingtang_events):
+			game.jingtang_events.on_campus_lore_solved(id)
 	elif first_solve and id in AHSARAH_EXPLORE_IDS:
 		var a_pts := int(item.get("reward_score", 30))
 		game.rules.score += a_pts
@@ -1075,6 +1131,12 @@ func is_secret_revealed(secret_key: String) -> bool:
 	return radar_scan_active or bool(revealed_secrets.get(secret_key, false))
 
 func status_text() -> String:
+	if is_instance_valid(game) and game.is_jingtang_map():
+		var jc := 0
+		for jid in JINGTANG_EXPLORE_IDS:
+			if bool(states.get(jid, false)):
+				jc += 1
+		return "校园笔记 %d/%d" % [jc, JINGTANG_EXPLORE_IDS.size()]
 	if is_instance_valid(game) and game.is_ahsarah_map():
 		var ac := 0
 		for aid in AHSARAH_EXPLORE_IDS:

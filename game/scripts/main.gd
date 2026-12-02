@@ -6,6 +6,7 @@ const MapWidget = preload("res://scripts/minimap.gd")
 const Props = preload("res://scripts/props.gd")
 const Layout = preload("res://scripts/layout.gd")
 const AhsarahLayout = preload("res://scripts/ahsarah_layout.gd")
+const JingtangLayout = preload("res://scripts/jingtang_layout.gd")
 const Challenge = preload("res://scripts/challenge.gd")
 const Combat = preload("res://scripts/combat.gd")
 const PerformanceTour = preload("res://scripts/performance_tour.gd")
@@ -18,13 +19,16 @@ const SrsScheduler = preload("res://scripts/srs_scheduler.gd")
 const Achievements = preload("res://scripts/achievements.gd")
 const Rangers = preload("res://scripts/rangers.gd")
 const PrologueScene = preload("res://scenes/prologue_chapter.tscn")
-const VERSION = "0.10.0_dev1"
+const VERSION = "0.10.0_dev2"
 const SAVE_SLOT_COUNT = 3
 const HudWidgets = preload("res://scripts/hud_widgets.gd")
 const LoreCodexUI = preload("res://scripts/lore_codex_ui.gd")
 const WarMap3D = preload("res://scripts/war_map_3d.gd")
 const SliceWorld = preload("res://scripts/slice_world.gd")
 const AhsarahWorld = preload("res://scripts/ahsarah_world.gd")
+const JingtangWorld = preload("res://scripts/jingtang_world.gd")
+const JingtangEvents = preload("res://scripts/jingtang_events.gd")
+const SkySaintessBoss = preload("res://scripts/sky_saintess_boss.gd")
 const MandelEvent = preload("res://scripts/mandel_event.gd")
 const WeaponView = preload("res://scripts/weapon.gd")
 const Exploration = preload("res://scripts/exploration.gd")
@@ -40,6 +44,8 @@ var rules = Rules.new()
 var active_map_id: String = "yanshan"
 var active_layout = Layout
 var confidential_warden_slain_this_run: bool = false
+var jingtang_events
+var sky_saintess
 var font: Font
 var player
 var words = []
@@ -158,10 +164,12 @@ var question_panel: Panel
 var word_switch_flash: float = 0.0
 var ammo_respawn_timers: Dictionary = {}
 var question_label: Label
+var speak_badge: Label
 var cloze_label: Label
 var unit_label: Label
 var prompt_timer_bg: ColorRect
 var prompt_timer_fill: ColorRect
+var top_prompt_hidden: bool = false
 var station_prompt_timer_left: float = 0.0
 var station_prompt_timer_max: float = 10.0
 var stat_label: Label
@@ -288,6 +296,12 @@ func _ready():
 	mandel_event = MandelEvent.new()
 	add_child(mandel_event)
 	mandel_event.setup(self)
+	jingtang_events = JingtangEvents.new()
+	add_child(jingtang_events)
+	jingtang_events.setup(self)
+	sky_saintess = SkySaintessBoss.new()
+	add_child(sky_saintess)
+	sky_saintess.setup(self)
 	startup_ms["exploration_wildlife"] = Time.get_ticks_msec() - step_begin
 	step_begin = Time.get_ticks_msec()
 	world_loot = WorldLoot.new()
@@ -626,6 +640,12 @@ func trigger_question_audio(is_auto_switch: bool = false) -> bool:
 	return spoke
 
 func replay_question_audio():
+	if is_instance_valid(sky_saintess) and sky_saintess.raid_active:
+		sky_saintess.replay_current_audio()
+		return
+	if is_instance_valid(jingtang_events) and jingtang_events.race_active:
+		jingtang_events.replay_race_audio()
+		return
 	if question.is_empty():
 		return
 	var en_text := str(question.get("english", ""))
@@ -638,6 +658,17 @@ func replay_question_audio():
 			_notice("🔊 正在朗读英文发音" if (listening_mode or auto_on) else "🔊 正在朗读英文发音（助听提示）", MINT)
 			return
 	_notice("提示：当前环境未检测到可用英文语音（离线语音与系统语音均未命中）", GOLD)
+
+func set_top_prompt_hidden(hidden: bool):
+	top_prompt_hidden = hidden
+	for ctrl in [question_panel, question_label, speak_badge, cloze_label, unit_label]:
+		if is_instance_valid(ctrl):
+			ctrl.visible = not hidden
+	if hidden:
+		if is_instance_valid(prompt_timer_bg):
+			prompt_timer_bg.visible = false
+		if is_instance_valid(prompt_timer_fill):
+			prompt_timer_fill.visible = false
 
 func _load_words():
 	for file in DirAccess.get_files_at("res://data/wordpacks"):
@@ -919,6 +950,9 @@ func _quit_game():
 func is_ahsarah_map() -> bool:
 	return active_map_id == "ahsarah"
 
+func is_jingtang_map() -> bool:
+	return active_map_id == "jingtang"
+
 func terrain_height(x: float, z: float) -> float:
 	return active_layout.height(x, z)
 
@@ -943,7 +977,7 @@ func unlock_ahsarah_map(source_tag: String = "dimensional_rift"):
 		_notice("✦ 次元石壁已与【阿萨拉堡垒】建立稳定通道，随时可在营地切换战区！", Color("7cf7ec"))
 
 func switch_map(map_id: String, force_rebuild: bool = false) -> bool:
-	var target_id := "ahsarah" if map_id == "ahsarah" else "yanshan"
+	var target_id := "ahsarah" if map_id == "ahsarah" else ("jingtang" if map_id == "jingtang" else "yanshan")
 	if target_id == "ahsarah" and not rules.is_map_unlocked("ahsarah"):
 		if is_instance_valid(menu_status):
 			menu_status.text = "🔒 【阿萨拉堡垒】尚未解锁：请在烟山【机密行动】击败烟霞古洞循音石卫并开启一线天光后方「次元石壁」（或在 ⚙ 设置中打开试玩快捷开关）。"
@@ -978,7 +1012,7 @@ func switch_map(map_id: String, force_rebuild: bool = false) -> bool:
 		landscape = null
 
 	active_map_id = target_id
-	active_layout = AhsarahLayout if target_id == "ahsarah" else Layout
+	active_layout = AhsarahLayout if target_id == "ahsarah" else (JingtangLayout if target_id == "jingtang" else Layout)
 	rules.active_map = target_id
 	exit_position = active_layout.on_ground(active_layout.EXIT)
 
@@ -998,13 +1032,18 @@ func switch_map(map_id: String, force_rebuild: bool = false) -> bool:
 		cave_warden.set_map_enabled(target_id == "yanshan")
 	if is_instance_valid(mandel_event):
 		mandel_event.reset_for_run()
+	if is_instance_valid(jingtang_events):
+		jingtang_events.set_map_enabled(target_id == "jingtang")
+	if is_instance_valid(sky_saintess):
+		sky_saintess.reset_for_run()
 	if is_instance_valid(rangers) and rangers.has_method("reposition_camp_npc"):
 		rangers.reposition_camp_npc()
 	if is_instance_valid(camp_display_stand):
+		camp_display_stand.visible = (target_id != "jingtang")
 		if target_id == "ahsarah":
 			camp_display_stand.position = active_layout.on_ground(Vector3(-5.5, 0.0, 17.8))
 			camp_display_stand.rotation.y = 0.55
-		else:
+		elif target_id == "yanshan":
 			camp_display_stand.position = active_layout.on_ground(active_layout.SPAWN + Vector3(-6.8, 0.0, -3.7))
 			camp_display_stand.rotation.y = 0.25
 		refresh_camp_display_stand()
@@ -1019,10 +1058,11 @@ func switch_map(map_id: String, force_rebuild: bool = false) -> bool:
 		radar_title_label.text = "N"
 	if is_instance_valid(minimap):
 		minimap.queue_redraw()
-	selected_nav_tab = target_id
-	selected_landmark_id = "ahsarah_fortress" if target_id == "ahsarah" else "yanshan_base"
+	selected_nav_tab = "ahsarah" if target_id == "ahsarah" else "yanshan"
+	selected_landmark_id = "ahsarah_fortress" if target_id == "ahsarah" else ("jingtang_school" if target_id == "jingtang" else "yanshan_base")
 	if is_instance_valid(war_map):
-		war_map.set_theater(target_id, false)
+		war_map.set_theater(selected_nav_tab, false)
+		war_map.select_landmark(selected_landmark_id)
 	_refresh_terminal_title()
 	_refresh_menu()
 	return true
@@ -1103,6 +1143,8 @@ func _model(parent: Node3D, path: String, at: Vector3, height: float, angle = 0.
 func _build_world():
 	if active_map_id == "ahsarah":
 		landscape = AhsarahWorld.new()
+	elif active_map_id == "jingtang":
+		landscape = JingtangWorld.new()
 	else:
 		landscape = SliceWorld.new()
 	add_child(landscape)
@@ -1549,7 +1591,7 @@ func _build_ui():
 	question_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	question_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	question_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	var speak_badge: Label = _text(hud, "🔊[X]", Vector2(826, 15), Vector2(44, 18), 11, Color("8de8c0"))
+	speak_badge = _text(hud, "🔊[X]", Vector2(826, 15), Vector2(44, 18), 11, Color("8de8c0"))
 	speak_badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	cloze_label = _text(hud, "", Vector2(416, 52), Vector2(448, 22), 14, Color("ffe08c"))
 	cloze_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -2413,6 +2455,15 @@ func try_menu_deploy(as_combat: bool, op_tier: String = "normal") -> bool:
 	if op_tier == "prologue":
 		start_prologue_chapter(true)
 		return true
+	var target_lm := _current_landmark_meta()
+	var target_map := str(target_lm.get("map_id", active_map_id))
+	if target_map == "jingtang" and active_map_id != "jingtang":
+		switch_map("jingtang")
+	if active_map_id == "jingtang" and (not as_combat or op_tier != "confidential"):
+		if is_instance_valid(menu_status):
+			menu_status.text = "🔒 【鲸塘中心小学】难度较高，目前仅开放【机密行动】（无普通模式）！"
+		play_sfx("warning_lock", -12)
+		return false
 	start_action(as_combat, op_tier)
 	return true
 
@@ -2497,8 +2548,15 @@ func _select_nav_theater(tab: String):
 			_refresh_menu()
 
 
-func _on_war_map_landmark_selected(landmark_id: String, _lm: Dictionary):
+func _on_war_map_landmark_selected(landmark_id: String, lm: Dictionary):
 	selected_landmark_id = landmark_id
+	var in_run: bool = rules.phase in ["active", "extracting"]
+	if not in_run and bool(lm.get("open", false)):
+		var lm_map := str(lm.get("map_id", ""))
+		if lm_map in ["yanshan", "jingtang", "ahsarah"] and lm_map != active_map_id and rules.is_map_unlocked(lm_map):
+			switch_map(lm_map)
+			play_sfx("weapon_change", -16)
+			return
 	play_sfx("weapon_change", -16)
 	_refresh_menu()
 
@@ -2734,17 +2792,30 @@ func _refresh_menu(result = ""):
 			can_click = not in_run and not owned and not prereq_missing and rules.profile.coins >= item.cost
 		shop_buttons[id].disabled = not can_click
 
-	# Toggle deployment drawer action buttons cleanly by state (Pause vs Story vs Playable Base vs Locked Teaser)
+	# Toggle deployment drawer action buttons cleanly by state (Pause vs Story vs Confidential-Only Jingtang vs Standard Base)
 	var show_story_play: bool = (not in_run) and selected_nav_tab == "story" and lm_open
 	var show_combat_deploy: bool = in_run or ((selected_nav_tab != "story") and lm_open and (not ah_locked_preview))
 	var show_locked_back: bool = (not in_run) and (not show_story_play) and (not show_combat_deploy)
+	var is_conf_only: bool = (not in_run) and bool(lm.get("confidential_only", false))
+
+	if is_conf_only and is_instance_valid(deploy_status_lbl):
+		deploy_status_lbl.text = "STATUS: CONFIDENTIAL ONLY // WORD PARTY RAID"
+		deploy_status_lbl.add_theme_color_override("font_color", Color("ff9e4a"))
 
 	start_button.text = ("▶ 继续%s" % rules.mode_label()) if in_run else ("🔒 普通行动" if daily_review_required() else "▶ 部署：普通行动 [15分·3营]")
 	start_button.size = Vector2(316 if in_run else 304, 44)
-	start_button.visible = show_combat_deploy
+	start_button.visible = in_run or (show_combat_deploy and not is_conf_only)
 	if is_instance_valid(confidential_button):
 		confidential_button.visible = show_combat_deploy and (not in_run)
-	practice_button.visible = show_combat_deploy and (not in_run)
+		if is_conf_only:
+			confidential_button.position = Vector2(20, 96)
+			confidential_button.size = Vector2(540, 44)
+			confidential_button.text = "🔒 机密行动（请先完成今日复习）" if daily_review_required() else "⚡ 部署：机密行动 [20分 · 鲸塘单词派对大副本]"
+		else:
+			confidential_button.position = Vector2(336, 96)
+			confidential_button.size = Vector2(256, 44)
+			confidential_button.text = "🔒 机密行动" if daily_review_required() else "⚡ 机密行动 [20分·3营]"
+	practice_button.visible = show_combat_deploy and (not in_run) and (not is_conf_only)
 	if is_instance_valid(prologue_button):
 		prologue_button.visible = show_story_play
 	if is_instance_valid(story_deploy_normal_btn):
@@ -2846,10 +2917,13 @@ func _build_weighted_queue() -> Array:
 func _refresh_terminal_title():
 	if not is_instance_valid(terminal_title_label):
 		return
-	var prefix := "AHSARAH · 阿萨拉" if is_ahsarah_map() else "YANSHAN · 烟山"
+	var prefix := "JINGTANG · 鲸塘小学" if is_jingtang_map() else ("AHSARAH · 阿萨拉" if is_ahsarah_map() else "YANSHAN · 烟山")
 	if rules.prologue_mode:
 		terminal_title_label.text = "YANSHAN · 烟山初行（单人序章）"
 		terminal_title_label.add_theme_color_override("font_color", Color("ffd166"))
+	elif is_jingtang_map():
+		terminal_title_label.text = "JINGTANG · 鲸塘小学机密行动 (单词派对大副本)"
+		terminal_title_label.add_theme_color_override("font_color", Color("ffb25c"))
 	elif rules.is_confidential():
 		terminal_title_label.text = "%s机密行动 (估值×1.35)" % prefix
 		terminal_title_label.add_theme_color_override("font_color", Color("ffd15c"))
@@ -2861,6 +2935,9 @@ func _refresh_terminal_title():
 		terminal_title_label.add_theme_color_override("font_color", MINT)
 
 func start_action(as_combat = false, op_tier: String = "normal"):
+	if active_map_id == "jingtang" and (not as_combat or op_tier != "confidential"):
+		_notice("🔒 【鲸塘中心小学】仅开放机密模式（无普通模式）！", Color("ff9e4a"))
+		return
 	var is_prologue_req: bool = (op_tier == "prologue")
 	var eff_combat: bool = as_combat and not is_prologue_req
 	var same_active_run: bool = (rules.phase in ["active", "extracting"]) and (bool(rules.combat_mode) == eff_combat) and (rules.operation_tier == op_tier)
@@ -2890,6 +2967,10 @@ func start_action(as_combat = false, op_tier: String = "normal"):
 			cave_warden.reset()
 		if is_instance_valid(mandel_event):
 			mandel_event.reset_for_run()
+		if is_instance_valid(jingtang_events):
+			jingtang_events.reset_for_run()
+		if is_instance_valid(sky_saintess):
+			sky_saintess.reset_for_run()
 		if eff_combat and is_ahsarah_map() and is_instance_valid(achievements):
 			achievements.record_stat("ahsarah_entered", 1)
 		if eff_combat or is_prologue_req:
@@ -3244,6 +3325,24 @@ func fire(camera: Camera3D):
 	var query = PhysicsRayQueryParameters3D.create(from, to, 7 if shooting_field else 3, [player.get_rid()])
 	query.collide_with_areas = shooting_field
 	var result = get_world_3d().direct_space_state.intersect_ray(query)
+	if is_instance_valid(sky_saintess) and sky_saintess.raid_active:
+		var sq := PhysicsRayQueryParameters3D.create(from, to, 1 | SkySaintessBoss.HIT_LAYER, [player.get_rid()])
+		sq.collide_with_areas = true
+		var shit := get_world_3d().direct_space_state.intersect_ray(sq)
+		if shit and shit.collider is Area3D:
+			if result.is_empty() or from.distance_to(shit.position) <= from.distance_to(result.position) + 0.05:
+				sky_saintess.hit_bullet(shit.collider)
+		# Isolated Raid Arena: shots during Sky Saintess Raid NEVER leak out to trigger campus Mistbound squads!
+		return
+	if is_instance_valid(jingtang_events) and jingtang_events.race_active:
+		var jq := PhysicsRayQueryParameters3D.create(from, to, 1 | JingtangEvents.HIT_LAYER, [player.get_rid()])
+		jq.collide_with_areas = true
+		var jhit := get_world_3d().direct_space_state.intersect_ray(jq)
+		if jhit and jhit.collider is Area3D:
+			if result.is_empty() or from.distance_to(jhit.position) <= from.distance_to(result.position) + 0.05:
+				jingtang_events.hit_bullet(jhit.collider)
+		# Isolated Shooting Race: shots during Aming's Race NEVER pull outdoor Mistbound squads!
+		return
 	if is_instance_valid(prologue) and prologue.active:
 		var pq := PhysicsRayQueryParameters3D.create(from, to, 1 | prologue.HIT_LAYER, [player.get_rid()])
 		pq.collide_with_areas = true
@@ -3655,6 +3754,10 @@ func _update_ranger_skill_hud():
 func _update_prompt_timer_bar():
 	if not is_instance_valid(prompt_timer_bg) or not is_instance_valid(prompt_timer_fill):
 		return
+	if top_prompt_hidden:
+		prompt_timer_bg.visible = false
+		prompt_timer_fill.visible = false
+		return
 	var left := 0.0
 	var limit := 10.0
 	var active_bar := false
@@ -3802,6 +3905,14 @@ func _update_interaction():
 		interaction_label.text = "★ 撤离信标传输中 %.1f 秒 · 请留在光圈内！" % maxf(0, extraction_left)
 	elif player.position.distance_to(exit_position) < 3.6:
 		interaction_label.text = "[F] 启动战术撤离（坚守 5 秒）" if rules.can_extract() else ("撤离锁定 · " + _extraction_blocker_text())
+	elif is_jingtang_map() and is_instance_valid(jingtang_events):
+		var j_near: Dictionary = jingtang_events.find_nearest_interactable(player.position, 4.4)
+		if not j_near.is_empty():
+			interaction_label.text = "[F] " + str(j_near.title)
+		elif closest_interaction:
+			interaction_label.text = "[F] " + str(closest_interaction.get_meta("title", closest_interaction.get_meta("prompt", "互动")))
+		else:
+			interaction_panel.hide()
 	elif closest_interaction:
 		if closest_interaction.has_meta("tactical_item"):
 			var kind = str(closest_interaction.get_meta("tactical_item"))
@@ -3878,6 +3989,11 @@ func interact():
 			play_sfx("hit_wrong", -14)
 			_notice("无法撤离：" + _extraction_blocker_text())
 		return
+	if is_jingtang_map() and is_instance_valid(jingtang_events):
+		var j_near: Dictionary = jingtang_events.find_nearest_interactable(player.position, 4.4)
+		if not j_near.is_empty():
+			if jingtang_events.interact(str(j_near.id)):
+				return
 	_update_interaction()
 	if not is_instance_valid(closest_interaction):
 		return
@@ -3935,6 +4051,10 @@ func interact():
 func _end_run(success: bool, title = ""):
 	if rules.phase not in ["active", "extracting"]:
 		return
+	if is_instance_valid(sky_saintess):
+		sky_saintess.reset_for_run()
+	if is_instance_valid(jingtang_events):
+		jingtang_events.reset_for_run()
 	var pre_wh = rules.profile.warehouse.size()
 	var carried_value = rules.total_carried_value()
 	var safe_val_before = rules.safe_box_value()
@@ -4079,6 +4199,27 @@ func _input(event):
 			rangers.close_npc_modal()
 			get_viewport().set_input_as_handled()
 			return
+		if is_instance_valid(jingtang_events) and jingtang_events.is_dialogue_open() and is_esc:
+			jingtang_events.close_dialogue()
+			get_viewport().set_input_as_handled()
+			return
+		if is_instance_valid(jingtang_events) and jingtang_events.is_listening_open() and is_esc:
+			jingtang_events.close_listening_drill()
+			get_viewport().set_input_as_handled()
+			return
+		if is_instance_valid(jingtang_events) and jingtang_events.is_quest_log_open() and (is_esc or code == KEY_J):
+			jingtang_events.close_quest_log()
+			get_viewport().set_input_as_handled()
+			return
+		if is_instance_valid(jingtang_events) and is_instance_valid(jingtang_events.chalkboard_ui) and jingtang_events.chalkboard_ui.is_open() and is_esc:
+			jingtang_events.chalkboard_ui.close_board()
+			get_viewport().set_input_as_handled()
+			return
+		if code == KEY_J and not paused and is_jingtang_map() and rules.phase in ["active", "extracting"]:
+			if is_instance_valid(jingtang_events):
+				jingtang_events.toggle_quest_log()
+				get_viewport().set_input_as_handled()
+				return
 		if is_instance_valid(exploration) and exploration.busy and is_esc:
 			exploration.close()
 			get_viewport().set_input_as_handled()

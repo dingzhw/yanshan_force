@@ -475,9 +475,13 @@ func ensure_map_profile():
 	if not ("yanshan" in profile["unlocked_maps"]):
 		profile["unlocked_maps"].insert(0, "yanshan")
 
+func is_confidential_only_map(map_id: String = "") -> bool:
+	var m := map_id if map_id != "" else active_map
+	return m == "jingtang"
+
 func is_map_unlocked(map_id: String) -> bool:
 	ensure_map_profile()
-	if map_id == "yanshan":
+	if map_id == "yanshan" or map_id == "jingtang":
 		return true
 	if map_id == "ahsarah":
 		return ("ahsarah" in profile["unlocked_maps"]) or bool(setting("unlock_ahsarah_preview", false))

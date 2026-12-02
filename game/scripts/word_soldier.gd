@@ -19,6 +19,11 @@ var patrol: Array[Vector3] = []
 var patrol_index = 0
 var action = Action.PATROL
 var defeated = false
+var event_suspended: bool = false
+var _saved_body_layer: int = -1
+var _saved_shield_layer: int = -1
+var _saved_head_layer: int = -1
+var _saved_core_layer: int = -1
 
 var max_hp: int = 90
 var melee_hits_taken: int = 0
@@ -170,22 +175,24 @@ var occluded_prompt_time: float = 0.0
 var peek_phase: float = 0.0
 
 func attack_range() -> float:
+	var conf_bonus := 6.5 if (is_instance_valid(combat) and is_instance_valid(combat.game) and combat.game.rules.is_confidential()) else 0.0
 	if archetype == Archetype.BOSS_WARDEN:
-		return 30.0
+		return 30.0 + conf_bonus
 	if archetype == Archetype.SNIPER_GUARD:
-		return 28.0
+		return 28.0 + conf_bonus
 	if archetype == Archetype.SCOUT_DRONE:
-		return 21.5
-	return 19.5
+		return 21.5 + conf_bonus
+	return 19.5 + conf_bonus
 
 func move_speed() -> float:
+	var jt_mult := 1.26 if (is_instance_valid(combat) and is_instance_valid(combat.game) and combat.game.is_jingtang_map()) else 1.0
 	if archetype == Archetype.BOSS_WARDEN:
-		return 2.75
+		return 2.75 * jt_mult
 	if archetype == Archetype.SCOUT_DRONE:
-		return 4.25
+		return 4.25 * jt_mult
 	if archetype == Archetype.SNIPER_GUARD:
-		return 2.45
-	return 3.20
+		return 2.45 * jt_mult
+	return 3.20 * jt_mult
 
 func base_shot_damage() -> int:
 	if archetype == Archetype.BOSS_WARDEN:
@@ -2375,7 +2382,8 @@ func take_cover():
 	else:
 		_refresh_cover_poses(player_at)
 	action = Action.COVER
-	cover_left = 1.15 if combat.is_single_attacker_mode() else (0.78 if archetype == Archetype.SCOUT_DRONE else 0.95)
+	var is_jt_conf: bool = is_instance_valid(combat) and is_instance_valid(combat.game) and combat.game.is_jingtang_map()
+	cover_left = 1.15 if combat.is_single_attacker_mode() else (0.44 if is_jt_conf else (0.78 if archetype == Archetype.SCOUT_DRONE else 0.95))
 	if is_fearing_player():
 		cover_left *= 1.45
 
@@ -2409,12 +2417,61 @@ func apply_knockdown(duration: float = 1.5, impulse: Vector3 = Vector3.ZERO):
 		tag_label.text = "💫 震倒在地 %.1fs" % knockdown_left
 		tag_label.modulate = Color("ffd86b")
 
+func set_event_suspended(suspended: bool):
+	## v0.10.0_dev2: Completely freeze, hide & detach collision of outdoor soldiers during isolated campus events
+	## (Sky Saintess Boss Raid, Aming Shooting Race, 2F Standalone Classroom) so ZERO stray fire or aggro interferes!
+	if defeated:
+		return
+	if suspended == event_suspended:
+		return
+	event_suspended = suspended
+	if suspended:
+		_saved_body_layer = collision_layer
+		collision_layer = 0
+		if is_instance_valid(shield_area):
+			_saved_shield_layer = shield_area.collision_layer
+			shield_area.collision_layer = 0
+			shield_area.hide()
+		if is_instance_valid(head_area):
+			_saved_head_layer = head_area.collision_layer
+			head_area.collision_layer = 0
+		if is_instance_valid(core_area):
+			_saved_core_layer = core_area.collision_layer
+			core_area.collision_layer = 0
+		if is_instance_valid(laser_beam):
+			laser_beam.hide()
+		if is_instance_valid(tag_tether):
+			tag_tether.hide()
+		velocity = Vector3.ZERO
+		action = Action.PATROL
+		is_bounding_to_cover = false
+		aim_left = 0.0
+		hide()
+	else:
+		# Snap back to home camp so they never linger outside the playground fence when event finishes!
+		if home != Vector3.ZERO:
+			position = home
+		velocity = Vector3.ZERO
+		action = Action.PATROL
+		is_bounding_to_cover = false
+		if _saved_body_layer >= 0:
+			collision_layer = _saved_body_layer
+		if is_instance_valid(shield_area) and _saved_shield_layer >= 0:
+			shield_area.collision_layer = _saved_shield_layer
+			if not assigned_word.is_empty():
+				shield_area.show()
+		if is_instance_valid(head_area) and _saved_head_layer >= 0:
+			head_area.collision_layer = _saved_head_layer
+		if is_instance_valid(core_area) and _saved_core_layer >= 0:
+			core_area.collision_layer = _saved_core_layer
+		show()
+
 func _physics_process(delta: float):
 	var game = combat.game
-	if defeated or game.paused or not combat.in_field():
+	if defeated or event_suspended or game.paused or not combat.in_field():
 		laser_beam.hide()
 		return
-	if is_instance_valid(game.exploration) and game.exploration.safe():
+	if (is_instance_valid(game.exploration) and game.exploration.safe()) or (combat.has_method("is_campus_event_isolated") and combat.is_campus_event_isolated()):
 		velocity = Vector3.ZERO
 		laser_beam.hide()
 		return
@@ -2684,23 +2741,25 @@ func _physics_process(delta: float):
 				visual_root.rotation.x = 0.0
 		else:
 			visual_root.rotation.x = 0.0
+			var jt_aggr: bool = combat.game.is_jingtang_map()
 			if can_engage_now:
-				if combat.clear_shot(peek_goal) and d_cover_player < attack_range() - 0.8:
+				if not jt_aggr and combat.clear_shot(peek_goal) and d_cover_player < attack_range() - 0.8:
 					goal = peek_goal
 				else:
-					# Cautious small-range flank/pursuit when terrain or range blocks the camp parapet
+					# Confidential Jingtang Ambushers & flanked soldiers aggressively close & circle-flank instead of camping!
 					var camp_c: Vector3 = combat.zone_center(zone)
 					var base_dir := (-toward_player.normalized()) if distance > 0.05 else Vector3.FORWARD
-					var stand_off := 8.8 if combat.is_single_attacker_mode() else 5.8
-					var desired := player_at + base_dir.rotated(Vector3.UP, side * 0.42) * stand_off
+					var stand_off := 8.8 if combat.is_single_attacker_mode() else (7.8 if jt_aggr else 5.8)
+					var flank_ang := side * (0.58 + 0.25 * sin(peek_phase * 1.4)) if jt_aggr else side * 0.42
+					var desired := player_at + base_dir.rotated(Vector3.UP, flank_ang) * stand_off
 					if combat.is_single_attacker_mode():
 						var off_camp := Vector2(desired.x - camp_c.x, desired.z - camp_c.z)
 						if off_camp.length() > 31.0:
 							off_camp = off_camp.normalized() * 31.0
 							desired = Vector3(camp_c.x + off_camp.x, desired.y, camp_c.z + off_camp.y)
 					goal = desired
-					if Vector2(goal.x - position.x, goal.z - position.z).length() > 1.4 and suppress_cd <= 0.0 and combat.try_moving_suppression(self):
-						suppress_cd = 1.55 if combat.is_single_attacker_mode() else 1.05
+					if Vector2(goal.x - position.x, goal.z - position.z).length() > 1.2 and suppress_cd <= 0.0 and combat.try_moving_suppression(self):
+						suppress_cd = 1.55 if combat.is_single_attacker_mode() else (0.72 if jt_aggr else 1.05)
 			else:
 				# Cautious Cover-Holding Teammates (Normal Mode): stay behind camp parapets & peek shields over low wings!
 				if d_cover_player <= 19.5:

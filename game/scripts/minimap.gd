@@ -15,6 +15,9 @@ func _process(delta):
 		queue_redraw()
 
 func point(v: Vector3) -> Vector2:
+	if is_instance_valid(game) and game.is_jingtang_map():
+		# Maps campus X in [-70..60], Z in [-58..62] (center (-5, 2)) cleanly into radius-76 radar!
+		return Vector2(83.0, 83.0) + Vector2(v.x + 5.0, v.z - 2.0) * 1.05
 	if is_instance_valid(game) and game.is_ahsarah_map():
 		# Maps X in [-80..80], Z in [-170..30] (center (0, -70)) cleanly into radius-76 circular radar!
 		return Vector2(83.0, 83.0) + Vector2(v.x, v.z + 70.0) * 0.66
@@ -38,9 +41,10 @@ func _draw_tag(pos: Vector2, text: String, col: Color):
 
 func _draw():
 	var is_ah: bool = is_instance_valid(game) and game.is_ahsarah_map()
+	var is_jt: bool = is_instance_valid(game) and game.is_jingtang_map()
 	var al = game.active_layout if is_instance_valid(game) else null
-	draw_circle(Vector2(83, 83), 78, Color(0.14, 0.11, 0.07, 0.94) if is_ah else Color(0.05, 0.14, 0.13, 0.94))
-	var ring_base := Color(0.86, 0.68, 0.42, 0.24) if is_ah else Color(0.38, 0.72, 0.60, 0.22)
+	draw_circle(Vector2(83, 83), 78, Color(0.16, 0.11, 0.08, 0.94) if is_jt else (Color(0.14, 0.11, 0.07, 0.94) if is_ah else Color(0.05, 0.14, 0.13, 0.94)))
+	var ring_base := Color(0.95, 0.62, 0.36, 0.25) if is_jt else (Color(0.86, 0.68, 0.42, 0.24) if is_ah else Color(0.38, 0.72, 0.60, 0.22))
 	for r in [26, 52, 78]:
 		draw_arc(Vector2(83, 83), r, 0, TAU, 48, ring_base, 1.0, true)
 	draw_line(Vector2(5, 83), Vector2(161, 83), ring_base * Color(1, 1, 1, 0.6))
@@ -48,7 +52,26 @@ func _draw():
 	if not is_instance_valid(game.player) or al == null:
 		return
 
-	if is_ah:
+	if is_jt:
+		# West Playground Running Track + Green Pitch + Sky Sanctuary Boss Arena ring
+		var pg_tl := point(Vector3(-60.0, 0, -32.0))
+		draw_rect(Rect2(pg_tl, Vector2(38.0, 62.0) * 1.05), Color("a84e36", 0.52), true)
+		var tf_tl := point(Vector3(-54.0, 0, -24.0))
+		draw_rect(Rect2(tf_tl, Vector2(25.0, 44.0) * 1.05), Color("3c8c44", 0.65), true)
+		draw_arc(point(al.BOSS_ARENA_CENTER), float(al.CLOUD_ARENA_RADIUS) * 1.05, 0, TAU, 28, Color("48d4ff", 0.85), 1.8, true)
+		# Central Tall 4-Story Orange-Tile Main Building + 3 Distributed Rear Low Annexes
+		draw_rect(Rect2(point(Vector3(-16.0, 0, 0.0)), Vector2(32.0, 12.0) * 1.05), Color("e07b42", 0.92), true)
+		draw_rect(Rect2(point(Vector3(-25.0, 0, -38.8)), Vector2(18.0, 9.5) * 1.05), Color("cc6b38", 0.82), true)
+		draw_rect(Rect2(point(Vector3(-0.5, 0, -42.5)), Vector2(16.0, 9.0) * 1.05), Color("cc6b38", 0.82), true)
+		draw_rect(Rect2(point(Vector3(22.5, 0, -31.8)), Vector2(12.0, 7.5) * 1.05), Color("cc6b38", 0.82), true)
+		# Campus walkways
+		for i in al.ROUTE.size() - 1:
+			draw_line(point(al.ROUTE[i]), point(al.ROUTE[i + 1]), Color("d8cab6", 0.72), 2.0, true)
+		# 3 Campus NPCs (Gold star for Miss Han, Mint for Xiaolin, Cyan for Aming)
+		draw_circle(point(al.NPC_MISS_HAN_POS), 3.2, Color("ffd86b"))
+		draw_circle(point(al.NPC_XIAOLIN_POS), 2.6, Color("8ef5c8"))
+		draw_circle(point(al.NPC_AMING_POS), 2.6, Color("6ce6ff"))
+	elif is_ah:
 		# South Oasis spring pool
 		draw_circle(point(al.OASIS_POOL), 5.2, Color("38a8a0"))
 		# North monumental Zero Dam concrete wall bar
@@ -193,7 +216,14 @@ func _draw():
 	var ready = game.rules.can_extract()
 	draw_circle(exit_point, 4.6, Color("76e5bc") if ready else Color("d8b26e"), false, 1.8)
 
-	if is_ah:
+	if is_jt:
+		_draw_tag(point(al.SCHOOL_GATE) + Vector2(-4.0, -3.0), "门", Color("ffbe72"))
+		_draw_tag(point(al.NPC_MISS_HAN_POS) + Vector2(4.0, 2.0), "韩", Color("ffd86b"))
+		_draw_tag(point(al.MAIN_BUILDING) + Vector2(-4.0, 3.0), "教", Color("fff2c8"))
+		_draw_tag(point(al.BOSS_ARENA_CENTER) + Vector2(-4.0, 2.0), "圣", Color("5ee6ff"))
+		_draw_tag(point(al.NPC_AMING_POS) + Vector2(3.0, 4.0), "赛", Color("72dcff"))
+		_draw_tag(exit_point + Vector2(6.0, 2.0), "撤", Color("76e5bc") if ready else Color("f0cf86"))
+	elif is_ah:
 		# v0.9.1 MandelBrick pulsing cyan diamond marker
 		if is_instance_valid(game.mandel_event) and game.mandel_event.state in ["available", "carrying", "decoding"]:
 			var mb_world: Vector3 = game.mandel_event.active_target_pos()

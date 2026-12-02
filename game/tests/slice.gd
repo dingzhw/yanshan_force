@@ -28,7 +28,7 @@ func run():
 	await process_frame
 	game.start_action(true, "normal")
 	await frames(3)
-	verify(game.VERSION == "0.10.0_dev1" and game.words.size() == 175 and game.crate_nodes.size() == 6, "v0.10.0_dev1 slice uses 175-entry word pack and 6 Yanshan blind-box vault crates")
+	verify(game.VERSION == "0.10.0_dev2" and game.words.size() == 175 and game.crate_nodes.size() == 6, "v0.10.0_dev2 slice uses 175-entry word pack and 6 Yanshan blind-box vault crates")
 	var tac_counts := {"ammo_crate": 0, "smoke_emp": 0, "energy_drink": 0}
 	var active_ammo_norm := 0
 	var supply_count := 0
@@ -498,8 +498,8 @@ func run():
 	var crab0: Dictionary = first_by_kind["crab"]
 	var crab_cam := Camera3D.new()
 	game.add_child(crab_cam)
-	crab_cam.position = crab0.pos + Vector3(0.0, 0.55, 1.45)
-	crab_cam.look_at(crab0.pos + Vector3(0.0, 0.22, 0.0))
+	crab_cam.position = crab0.pos + Vector3(0.0, 0.40, 0.72)
+	crab_cam.look_at(crab0.pos + Vector3(0.0, 0.20, 0.0))
 	verify(game.wildlife.melee_strike(crab_cam) and crab0.state == "downed", "tactical knife melee strike downs nearby river crab")
 	crab_cam.queue_free()
 
