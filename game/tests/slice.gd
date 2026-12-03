@@ -28,7 +28,7 @@ func run():
 	await process_frame
 	game.start_action(true, "normal")
 	await frames(3)
-	verify(game.VERSION == "0.10.0_dev3" and game.words.size() == 175 and game.crate_nodes.size() == 6, "v0.10.0_dev3 slice uses 175-entry word pack and 6 Yanshan blind-box vault crates")
+	verify(game.VERSION == "0.10.1" and game.words.size() == 175 and game.crate_nodes.size() == 6, "v0.10.1 slice uses 175-entry word pack and 6 Yanshan blind-box vault crates")
 	var tac_counts := {"ammo_crate": 0, "smoke_emp": 0, "energy_drink": 0}
 	var active_ammo_norm := 0
 	var supply_count := 0
@@ -1085,7 +1085,7 @@ func run():
 
 	# 10) v0.9.7 Yanshan Solid Scenery Colliders, Sculpted Chen Guide Rig & Animated Mistbound Skeletal Troops
 	var y_sc_body := game.landscape.find_child("YanshanSceneryColliders", true, false) as StaticBody3D
-	verify(is_instance_valid(y_sc_body) and y_sc_body.is_in_group("solid_props") and y_sc_body.get_child_count() >= 200, "v0.9.7: YanshanSceneryColliders provides solid physics collision for all tea hedges, mossy boulders, lanterns, benches, fallen logs & shrubs (%d shapes)" % (y_sc_body.get_child_count() if is_instance_valid(y_sc_body) else 0))
+	verify(is_instance_valid(y_sc_body) and y_sc_body.is_in_group("solid_props") and y_sc_body.get_child_count() >= 180, "v0.10.1: YanshanSceneryColliders provides solid physics collision for all tea hedges, mossy boulders, lanterns, benches & fallen logs while soft flowers/azaleas bend via SoftFlora (%d shapes)" % (y_sc_body.get_child_count() if is_instance_valid(y_sc_body) else 0))
 	var chen_rig: Node = game.rangers.camp_npc_node.find_child("ChenGuideRig", true, false)
 	var chen_col: Node = game.rangers.camp_npc_node.find_child("ChenGuideCollider", true, false)
 	var chen_hair: Node = chen_rig.find_child("Chen_VeteranHair", true, false) if chen_rig != null else null

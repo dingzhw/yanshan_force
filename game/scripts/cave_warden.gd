@@ -1153,7 +1153,7 @@ func hit_bullet(collider) -> bool:
 		stealth_quiet_timer = 0.0
 		state = "hunt"
 		noise_meter = 100.0
-		last_shot_suppressed = (game.rules.active_muzzle() == "suppressor")
+		last_shot_suppressed = game.rules.is_active_weapon_suppressed()
 		if not phase2_triggered and hp <= int(max_hp * 0.50):
 			phase2_triggered = true
 			_spawn_ground_shockwave()

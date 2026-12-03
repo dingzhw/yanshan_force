@@ -254,7 +254,22 @@ func _spawn_skeletal_npc(npc_id: String, glb_path: String, world_pos: Vector3, t
 	lbl.visibility_range_end = 36.0
 	root.add_child(lbl)
 
-	npc_nodes[npc_id] = {"root": root, "inst": inst, "anim": anim_p, "pos": world_pos, "label": lbl}
+	# Solid capsule on LAYER_BULLET_PASS (2048): prevents player clipping while bullets pass cleanly through friendly campus NPCs!
+	var npc_body := StaticBody3D.new()
+	npc_body.name = "FriendlyCampusNPC_" + npc_id
+	npc_body.collision_layer = 2048
+	npc_body.add_to_group("solid_props")
+	npc_body.add_to_group("friendly_npcs")
+	var npc_col := CollisionShape3D.new()
+	var npc_cap := CapsuleShape3D.new()
+	npc_cap.radius = 0.34
+	npc_cap.height = 1.36 if npc_id == "aming" else 1.68
+	npc_col.shape = npc_cap
+	npc_col.position = Vector3(0.0, npc_cap.height * 0.5, 0.0)
+	npc_body.add_child(npc_col)
+	root.add_child(npc_body)
+
+	npc_nodes[npc_id] = {"root": root, "inst": inst, "anim": anim_p, "pos": world_pos, "label": lbl, "body": npc_body}
 	interact_anchors.append(root)
 	return root
 

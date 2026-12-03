@@ -2,8 +2,13 @@ extends Node3D
 ## A-to-B landscape with grounded hillside boulders, weathered military command tent, 3-tier vault/airdrop crates & keypad supply cases.
 
 const TacticalProps = preload("res://scripts/tactical_props.gd")
+const SoftFlora = preload("res://scripts/soft_flora.gd")
+const LAYER_BULLET_PASS := 2048
 
 var game
+var soft_flora_mats: Array = []
+var soft_flora_spots: Array[Vector3] = []
+var _flora_trail_pos := Vector3(9999.0, 9999.0, 9999.0)
 var rng = RandomNumberGenerator.new()
 var bark: StandardMaterial3D
 var wood_post_mat: StandardMaterial3D
@@ -1137,9 +1142,10 @@ func _vegetation():
 			clump_tx.append(Transform3D(Basis(Vector3.UP, rng.randf_range(0, TAU)).scaled(Vector3.ONE * csc), Vector3(x, cy, z)))
 			if game.Layout.road_distance(x, z) < 18.0:
 				var cshape := CylinderShape3D.new()
-				cshape.radius = 0.58 * csc
+				cshape.radius = 0.54 * csc
 				cshape.height = 6.2 * csc
 				var cbody = game.Props.shape_body(self, cshape, Vector3(x, cy + 3.1 * csc, z))
+				cbody.collision_layer = LAYER_BULLET_PASS
 				cbody.add_to_group("solid_props")
 		else:
 			for j in 2:
@@ -1154,9 +1160,10 @@ func _vegetation():
 				culm_tx.append(Transform3D(basis, Vector3(bx, by, bz)))
 				if game.Layout.road_distance(bx, bz) < 15.0:
 					var shape := CylinderShape3D.new()
-					shape.radius = 0.13
+					shape.radius = 0.12
 					shape.height = 6.8 * bsc
 					var body = game.Props.shape_body(self, shape, Vector3(bx, by + 3.4 * bsc, bz))
+					body.collision_layer = LAYER_BULLET_PASS
 					body.add_to_group("solid_props")
 
 	_batch_direct(culm_mesh, culm_tx, false, "MosoBambooCulms", 120.0)
@@ -1209,11 +1216,11 @@ func _trees():
 		willow_tx.append(Transform3D(Basis(Vector3.UP, wyaw).scaled(Vector3.ONE * wsc), Vector3(wx, wy, wz)))
 		if wz >= game.Layout.FENCE_MIN_Z and wz <= game.Layout.FENCE_MAX_Z and absf(wx) <= float(game.Layout.FENCE_MAX_X) - 1.0:
 			var tshape := CylinderShape3D.new()
-			tshape.radius = 0.28 * wsc
+			tshape.radius = 0.52 * wsc
 			tshape.height = 4.2 * wsc
-			game.Props.shape_body(self, tshape, Vector3(wx, wy + 2.1 * wsc, wz))
+			game.Props.shape_body(self, tshape, Vector3(wx, wy + 2.1 * wsc, wz), "wood")
 			tree_trunks.append(Vector3(wx, wy + 0.08, wz))
-			tree_trunk_radii.append(0.28 * wsc)
+			tree_trunk_radii.append(0.52 * wsc)
 
 	# 2) Curated & perimeter Jiangnan Broadleaf Groves (Camphor "香樟" & Maple/Tallow "枫香/乌桕")
 	var curated_trees := [
@@ -1251,17 +1258,19 @@ func _trees():
 		var tsc := rng.randf_range(0.92, 1.32)
 		var tyaw := float(idx) * 2.07 + rng.randf_range(-0.25, 0.25)
 		var xform := Transform3D(Basis(Vector3.UP, tyaw).scaled(Vector3.ONE * tsc), Vector3(raw.x, ty, raw.z))
-		if idx % 5 == 1 or idx % 5 == 3:
+		var is_maple := (idx % 5 == 1 or idx % 5 == 3)
+		if is_maple:
 			maple_tx.append(xform)
 		else:
 			camphor_tx.append(xform)
 		if raw.x >= fmin_x + 0.5 and raw.x <= fmax_x - 0.5 and raw.z >= fmin_z + 0.5 and raw.z <= fmax_z - 0.5:
+			var trunk_r := (0.42 if is_maple else 0.60) * tsc
 			var shape := CylinderShape3D.new()
-			shape.radius = 0.30 * tsc
+			shape.radius = trunk_r
 			shape.height = 4.6 * tsc
-			game.Props.shape_body(self, shape, Vector3(raw.x, ty + 2.3 * tsc, raw.z))
+			game.Props.shape_body(self, shape, Vector3(raw.x, ty + 2.3 * tsc, raw.z), "wood")
 			tree_trunks.append(Vector3(raw.x, ty + 0.10, raw.z))
-			tree_trunk_radii.append(0.30 * tsc)
+			tree_trunk_radii.append(trunk_r)
 	var shrine_p: Vector3 = game.Layout.on_ground(game.Layout.CAMPHOR_SHRINE)
 	tree_trunks.append(shrine_p)
 	tree_trunk_radii.append(0.58)
@@ -1755,6 +1764,15 @@ func rock(at: Vector3, height: float, index: int):
 	var rock_mat := _get_ink_arch_material("rock")
 	for mi in rnode.find_children("*", "MeshInstance3D", true, false):
 		(mi as MeshInstance3D).material_override = rock_mat
+	# v0.10.1: Outer convex envelope blocks player clipping (Layer 2048), while tight inner stone core (Layer 1)
+	# stops center shots without blocking bullets flying cleanly through rocky notches & peak gaps!
+	for sb in rnode.find_children("*", "StaticBody3D", true, false):
+		(sb as StaticBody3D).collision_layer = LAYER_BULLET_PASS
+	var core_shp := SphereShape3D.new()
+	core_shp.radius = clampf(height * 0.34, 0.38, 1.35)
+	var core_body = game.Props.shape_body(self, core_shp, Vector3(at.x, grounded_y + height * 0.42, at.z))
+	core_body.collision_layer = 1
+	core_body.add_to_group("solid_props")
 	return rnode
 
 func signpost(at: Vector3, text: String, yaw: float = 0.0, y_override: float = NAN, node_name: String = "") -> Node3D:
@@ -3287,8 +3305,18 @@ func _build_bamboo_maze_and_yanxia_cave():
 				karst_b_tx.append(Transform3D(Basis(Vector3.UP, m_rng.randf_range(-0.3, 0.3)).scaled(Vector3(0.95, 1.08, 0.95)), Vector3(mx + 0.06, fy, mz + zf)))
 			continue
 
+		# v0.10.1: Full maze barrier blocks player/enemies (Layer 2048), letting bullets fly cleanly
+		# through bamboo gaps & upper Taihu karst holes, while solid lower karst bases stay Layer 1 cover!
 		w_shp.size = Vector3(slen + 0.14, 3.30, 0.64) if is_horiz else Vector3(0.64, 3.30, slen + 0.14)
-		game.Props.shape_body(maze_root, w_shp, Vector3(mx, gy + 1.60, mz)).add_to_group("solid_props")
+		var maze_wall = game.Props.shape_body(maze_root, w_shp, Vector3(mx, gy + 1.60, mz))
+		maze_wall.collision_layer = LAYER_BULLET_PASS
+		maze_wall.add_to_group("solid_props")
+		if seg_idx % 3 != 1:
+			var k_base := BoxShape3D.new()
+			k_base.size = Vector3(1.18, 1.22, 0.56) if is_horiz else Vector3(0.56, 1.22, 1.18)
+			var k_body = game.Props.shape_body(maze_root, k_base, Vector3(mx, gy + 0.61, mz))
+			k_body.collision_layer = 1
+			k_body.add_to_group("solid_props")
 
 		var base_yaw := 0.0 if is_horiz else PI * 0.5
 		var dir_v := Vector3(1.0, 0.0, 0.0) if is_horiz else Vector3(0.0, 0.0, 1.0)
@@ -3622,11 +3650,11 @@ func _flora_meadows():
 		if r_choice == 0 or r_choice == 1:
 			var az_sc := rng.randf_range(0.82, 1.32)
 			azalea_tx.append(Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3.ONE * az_sc), Vector3(fx, fy - 0.04, fz)))
-			var near_bridge_lane := (absf(fz + 28.0) < 3.4 or absf(fz + 74.0) < 3.4 or absf(fz + 124.0) < 3.4) and fx > 10.0 and fx < 45.0
-			if az_sc >= 0.94 and not near_bridge_lane:
-				_add_scenery_collider_sphere(Vector3(fx, fy + 0.40 * az_sc, fz), 0.50 * az_sc)
+			soft_flora_spots.append(Vector3(fx, fy, fz))
 		elif r_choice == 2 or r_choice == 3 or r_choice == 4:
 			wfern_tx.append(Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3.ONE * rng.randf_range(0.92, 1.52)), Vector3(fx, fy - 0.03, fz)))
+			if i % 3 == 0:
+				soft_flora_spots.append(Vector3(fx, fy, fz))
 		elif r_choice == 5 or r_choice == 6:
 			red_tx.append(Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3.ONE * rng.randf_range(0.62, 0.94)), Vector3(fx, fy - 0.02, fz)))
 		elif r_choice == 7:
@@ -3721,6 +3749,16 @@ func _flora_meadows():
 		else:
 			fern_tx.append(tx)
 
+	# v0.10.1 Interactive Soft-Flora Bending (flowers, grass, ferns & azaleas part/flatten underfoot!)
+	grass_f = SoftFlora.make_bendable_mesh(grass_f, 0.55, 0.034, 0.72, soft_flora_mats)
+	azalea_f = SoftFlora.make_bendable_mesh(azalea_f, 1.05, 0.024, 0.85, soft_flora_mats)
+	wfern_f = SoftFlora.make_bendable_mesh(wfern_f, 0.72, 0.036, 0.80, soft_flora_mats)
+	red_f = SoftFlora.make_bendable_mesh(red_f, 0.48, 0.030, 0.68, soft_flora_mats)
+	yel_f = SoftFlora.make_bendable_mesh(yel_f, 0.48, 0.030, 0.68, soft_flora_mats)
+	pur_f = SoftFlora.make_bendable_mesh(pur_f, 0.52, 0.030, 0.68, soft_flora_mats)
+	orchid_f = SoftFlora.make_bendable_mesh(orchid_f, 0.65, 0.028, 0.70, soft_flora_mats)
+	fern_f = SoftFlora.make_bendable_mesh(fern_f, 0.68, 0.034, 0.76, soft_flora_mats)
+
 	_batch_direct(grass_f, grass_tx, false, "HillsideGrassTufts", 54.0)
 	_batch_direct(azalea_f, azalea_tx, false, "HillsideAzaleaBushes", 88.0)
 	_batch_direct(wfern_f, wfern_tx, false, "HillsideFernClumps", 58.0)
@@ -3731,6 +3769,23 @@ func _flora_meadows():
 	_batch_direct(mush_f, mush_tx, false, "", 52.0)
 	_batch_direct(orchid_f, orchid_tx, false, "YanshanAngraecumOrchids", 68.0)
 	_batch_direct(fern_f, fern_tx, false, "", 68.0)
+
+
+func _process(delta: float):
+	if soft_flora_mats.is_empty() or not is_instance_valid(game) or not is_instance_valid(game.player):
+		return
+	var pp: Vector3 = game.player.position
+	var pvel: Vector3 = game.player.velocity
+	if _flora_trail_pos.x > 5000.0:
+		_flora_trail_pos = pp
+	else:
+		_flora_trail_pos = _flora_trail_pos.lerp(pp, clampf(delta * 3.0, 0.0, 1.0))
+	SoftFlora.update_pusher(soft_flora_mats, pp, pvel, _flora_trail_pos, 1.38)
+	if Vector2(pvel.x, pvel.z).length() > 1.35:
+		for sp in soft_flora_spots:
+			if absf(pp.x - sp.x) < 1.15 and absf(pp.z - sp.z) < 1.15:
+				game.player.play_foliage_rustle()
+				break
 
 func _fence_post_profile(px: float, pz: float) -> Vector2:
 	# Returns Vector2(bottom_y, top_y): posts stand strictly vertical, plunging deep into creek streambed where crossing water!

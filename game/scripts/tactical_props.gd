@@ -253,7 +253,8 @@ static func build_fuel_drum(parent: Node3D, game, at: Vector3, olive := true) ->
 	var shape := CylinderShape3D.new()
 	shape.radius = 0.31
 	shape.height = 0.94
-	game.Props.shape_body(root, shape, Vector3(0, 0.47, 0))
+	var drum_body: StaticBody3D = game.Props.shape_body(root, shape, Vector3(0, 0.47, 0), "metal_drum")
+	drum_body.name = "FuelDrumCollider"
 	return root
 
 static func build_armory_workbench(parent: Node3D, game, at: Vector3, yaw_angle: float) -> Node3D:
@@ -313,7 +314,7 @@ static func build_supply_box(game, pickup: Node3D):
 	# Solid blocking collider toggled cleanly via Props.set_enabled(pickup, bool)
 	var box := BoxShape3D.new()
 	box.size = Vector3(0.84, 0.52, 0.54)
-	game.Props.shape_body(pickup, box, Vector3(0, 0.26, 0))
+	game.Props.shape_body(pickup, box, Vector3(0, 0.26, 0), "wood")
 
 static func build_tiered_vault_crate(game, crate: Node3D, tier: int):
 	## Visually distinct Tier 1 (Outpost Crate), Tier 2 (Armored Epic Vault), Tier 3 (Gold Legendary Airdrop Pod).
@@ -347,7 +348,7 @@ static func build_tiered_vault_crate(game, crate: Node3D, tier: int):
 		lock_led.material_override.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		var shape := BoxShape3D.new()
 		shape.size = Vector3(1.20, 0.82, 0.82)
-		game.Props.shape_body(crate, shape, Vector3(0, 0.41, 0))
+		game.Props.shape_body(crate, shape, Vector3(0, 0.41, 0), "wood")
 	elif tier == 2:
 		# Tier 2: Heavy Pelican-style armored gunmetal tactical vault case (v0.8.0 #11 blind-box: neutral teal lock LED)
 		var case_mat := StandardMaterial3D.new()
@@ -372,7 +373,7 @@ static func build_tiered_vault_crate(game, crate: Node3D, tier: int):
 		holo.material_override.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		var shape2 := BoxShape3D.new()
 		shape2.size = Vector3(1.36, 0.92, 0.88)
-		game.Props.shape_body(crate, shape2, Vector3(0, 0.46, 0))
+		game.Props.shape_body(crate, shape2, Vector3(0, 0.46, 0), "metal")
 	else:
 		# Tier 3: Heavy Reinforced Airdrop Vault Pod (v0.8.0 #11 blind-box: weathered olive-steel & teal lock LED, no rarity spoiler!)
 		var pod_mat := StandardMaterial3D.new()
@@ -402,7 +403,7 @@ static func build_tiered_vault_crate(game, crate: Node3D, tier: int):
 		beacon.material_override.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		var shape3 := BoxShape3D.new()
 		shape3.size = Vector3(1.50, 1.14, 1.04)
-		game.Props.shape_body(crate, shape3, Vector3(0, 0.57, 0))
+		game.Props.shape_body(crate, shape3, Vector3(0, 0.57, 0), "metal")
 
 	# Keep 3D floating tag at the end of children list & raised above pod height
 	for child in crate.get_children():

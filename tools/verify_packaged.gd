@@ -493,7 +493,7 @@ func run():
 	var v0996_final_ok: bool = (
 		shared_tex_loaded >= 25
 		and dedup_glbs_ok and dedup_tex_slots >= 20
-		and main_inst_p != null and String(main_inst_p.VERSION) == "0.10.0_dev3"
+		and main_inst_p != null and String(main_inst_p.VERSION) == "0.10.1"
 		and int(main_inst_p.SAVE_SLOT_COUNT) == 3
 		and main_inst_p.has_method("switch_save_slot")
 		and main_inst_p.has_method("get_save_slot_summary")
@@ -701,6 +701,93 @@ func run():
 		and ResourceLoader.exists("res://assets/sfx/oar_splash.wav")
 	)
 	verify(cz_dragon_ok and cz_sfx_ok, "standalone PCK includes v0.10.0_dev3 36-bone Azure River Dragon Boss GLB (7 clips), 1:1 Cycles portrait & 5 Dragon/Water WAV SFX")
+
+	# v0.10.0_dev4 Gunsmith Overhaul: 5 PBR Modular Firearms, 24 Modular Attachments, 23 Real Firearm SFX, 3D Gunsmith & Ballistics Engine!
+	var gs_scripts_ok: bool = (
+		ResourceLoader.exists("res://scripts/weapon_catalog.gd")
+		and ResourceLoader.exists("res://scripts/weapon_visuals.gd")
+		and ResourceLoader.exists("res://scripts/gunsmith_stage.gd")
+		and ResourceLoader.exists("res://scripts/gunsmith_ui.gd")
+		and ResourceLoader.exists("res://scripts/shooting_range.gd")
+		and ResourceLoader.exists("res://scripts/ballistics.gd")
+	)
+	var gs_weapons_ok := true
+	var gs_weapon_count := 0
+	for wid in ["ys04_carbine", "qx9_smg", "ls12_dmr", "th87_shotgun", "qsz92_pistol"]:
+		var wp: String = "res://assets/weapons/" + str(wid) + ".glb"
+		if not ResourceLoader.exists(wp):
+			gs_weapons_ok = false
+			continue
+		var ps = load(wp)
+		if ps is PackedScene:
+			var inst: Node = ps.instantiate()
+			var ok_w := (
+				inst.find_child("Socket_Optic", true, false) != null
+				and inst.find_child("Socket_Muzzle", true, false) != null
+				and inst.find_child("BoltCarrier", true, false) != null
+				and inst.find_child("WeaponMagazine", true, false) != null
+			)
+			inst.free()
+			if ok_w:
+				gs_weapon_count += 1
+			else:
+				gs_weapons_ok = false
+		else:
+			gs_weapons_ok = false
+	verify(gs_scripts_ok and gs_weapons_ok and gs_weapon_count == 5, "standalone PCK includes all 6 v0.10.0_dev4 Gunsmith/Ballistics scripts and all 5 modular PBR firearm GLBs with sockets (%d/5)" % gs_weapon_count)
+
+	var gs_att_ok := true
+	var gs_att_count := 0
+	for att_f in [
+		"att_optic_red_dot.glb", "att_optic_holo.glb", "att_optic_prism_2x.glb", "att_optic_lpvo_4x.glb", "att_optic_sniper_6x.glb",
+		"att_muzzle_brake.glb", "att_muzzle_comp.glb", "att_muzzle_suppressor.glb", "att_muzzle_choke.glb",
+		"att_barrel_cqb.glb", "att_barrel_match.glb", "att_barrel_slug.glb",
+		"att_grip_angled.glb", "att_grip_vertical.glb", "att_grip_bipod.glb",
+		"att_mag_fast.glb", "att_mag_ext.glb", "att_mag_drum.glb",
+		"att_stock_skeleton.glb", "att_stock_ergo.glb", "att_stock_precision.glb",
+		"att_tac_laser_red.glb", "att_tac_laser_green.glb", "att_tac_flashlight.glb",
+	]:
+		if ResourceLoader.exists("res://assets/weapons/attachments/" + att_f):
+			gs_att_count += 1
+		else:
+			gs_att_ok = false
+	verify(gs_att_ok and gs_att_count == 24, "standalone PCK includes all 24 modular PBR attachment GLBs (%d/24)" % gs_att_count)
+
+	var wsfx_decoded := 0
+	var req_wsfx := [
+		"shot_carbine_1.wav", "shot_carbine_2.wav", "shot_smg_1.wav", "shot_smg_2.wav",
+		"shot_dmr_1.wav", "shot_dmr_2.wav", "shot_shotgun_1.wav", "shot_shotgun_2.wav",
+		"shot_pistol_1.wav", "shot_pistol_2.wav", "shot_suppressed_rifle.wav", "shot_suppressed_smg.wav",
+		"shot_suppressed_pistol.wav", "reload_ar_full.wav", "reload_pistol_full.wav",
+		"shotgun_pump.wav", "shotgun_shell_insert.wav", "fire_mode_click.wav",
+		"attach_equip.wav", "attach_hover.wav", "impact_metal.wav", "impact_metal_drum.wav",
+		"impact_wood.wav", "impact_wall.wav", "impact_stone.wav", "impact_dirt.wav",
+		"impact_water.wav", "headshot_crunch.ogg",
+	]
+	for wf in req_wsfx:
+		var wfp: String = "res://assets/sfx/weapons/" + str(wf)
+		if ResourceLoader.exists(wfp):
+			var wst = load(wfp)
+			if wst is AudioStream and wst.get_length() > 0.01:
+				wsfx_decoded += 1
+	verify(wsfx_decoded == req_wsfx.size(), "standalone PCK decodes all %d/%d v0.10.0_dev4 real firearm & impact SFX streams cleanly" % [wsfx_decoded, req_wsfx.size()])
+
+	# v0.10.1 Chengzhuang Living Village, SoftFlora & Stylized Villagers Pack Verification
+	var v0101_glbs_ok := true
+	for vglb in [
+		"npc_boatman_zhou.glb", "npc_cz_granny_liu.glb", "npc_cz_carpenter_chen.glb",
+		"npc_cz_scholar_shen.glb", "npc_cz_kid_abao.glb",
+		"npc_cz_villager_a.glb", "npc_cz_villager_b.glb", "npc_cz_villager_c.glb", "npc_cz_villager_d.glb",
+	]:
+		if not ResourceLoader.exists("res://assets/slice/" + vglb):
+			v0101_glbs_ok = false
+	var v0101_sfx_ok := true
+	for vsfx in ["wade_step_shallow", "wade_step_deep", "water_enter_body", "waterwheel_cascade", "foliage_rustle"]:
+		var st_v = load("res://assets/sfx/" + vsfx + ".wav")
+		if not (st_v is AudioStream and st_v.get_length() > 0.05):
+			v0101_sfx_ok = false
+	verify(v0101_glbs_ok and v0101_sfx_ok and ResourceLoader.exists("res://scripts/soft_flora.gd") and ResourceLoader.exists("res://scripts/chengzhuang_villagers.gd"), "standalone PCK includes all 9 v0.10.1 stylized Jiangnan villager GLBs, 5 environmental water/foliage WAVs, SoftFlora & ChengzhuangVillagers")
+
 	verify(int(ProjectSettings.get_setting("threading/worker_pool/max_threads", -1)) == 1, "standalone PCK pins threading/worker_pool/max_threads=1 to prevent Chinese-Windows CP936 glslang msvcrt setlocale 0xc0000374 startup crash")
 	verify(FileAccess.file_exists("res://licenses/Slice-CC0-sources.txt") and FileAccess.file_exists("res://licenses/Quaternius-UAL-CC0.txt") and FileAccess.file_exists("res://licenses/KayKit-Animations-CC0.txt"), "standalone PCK carries full source and CC0 character/animation license notices")
 	verify(not FileAccess.file_exists("res://tests/smoke.gd"), "development tests excluded from distribution")

@@ -8,6 +8,8 @@ extends Node3D
 ## - BoneAttachment3D (Weapon_R / Weapon_Back) syncing live YS-04 skins/attachments & back-holstering on Knife / [V] Slam
 ## - In 1P: hides head, gear, upper torso, scarf & backpack while keeping real skinned lower legs & boots visible!
 
+const WeaponVisuals = preload("res://scripts/weapon_visuals.gd")
+
 const HERO_GLBS := {
 	"shaoyu": "res://assets/slice/player_shaoyu.glb",
 	"qinghe": "res://assets/slice/player_qinghe.glb",
@@ -105,6 +107,7 @@ var head_pivot: Node3D
 var leg_l_pivot: Node3D
 
 var world_rifle_root: Node3D
+var world_pistol_root: Node3D
 var world_knife_root: Node3D
 var world_muzzle_flash: MeshInstance3D
 
@@ -412,110 +415,65 @@ func refresh_weapon_visuals():
 	if is_instance_valid(world_rifle_root):
 		world_rifle_root.queue_free()
 		world_rifle_root = null
+	if is_instance_valid(world_pistol_root):
+		world_pistol_root.queue_free()
+		world_pistol_root = null
 	if is_instance_valid(world_knife_root):
 		world_knife_root.queue_free()
 		world_knife_root = null
 
-	# 1. World-scale YS-04 Carbine mounted cleanly on Weapon_R (zero origin shift -> exact Blender IK alignment!)
+	# 1. World-scale Modular Primary Firearm mounted cleanly on Weapon_R (with ALL Gunsmith attachments!)
 	world_rifle_root = Node3D.new()
 	world_rifle_root.name = "WorldRifleRoot"
 	weapon_r_attach.add_child(world_rifle_root)
 
-	if ResourceLoader.exists(RIFLE_GLB):
-		var packed_r = load(RIFLE_GLB)
-		if packed_r is PackedScene:
-			var rifle_inst: Node3D = packed_r.instantiate()
-			rifle_inst.name = "YS04Mesh"
-			rifle_inst.scale = Vector3.ONE * RIFLE_WORLD_SCALE
-			world_rifle_root.add_child(rifle_inst)
+	var prim_id: String = game.rules.active_weapon_id(0) if is_instance_valid(game) else "ys04_carbine"
+	var prim_ld: Dictionary = game.rules.active_weapon_loadout(0) if is_instance_valid(game) else {}
+	var built_p: Dictionary = WeaponVisuals.build_modular_weapon(prim_id, prim_ld, false, "")
+	var p_root: Node3D = built_p["root"]
+	p_root.scale = Vector3.ONE * 0.94
+	p_root.position = Vector3(0.0, -0.105, -0.095)
+	world_rifle_root.add_child(p_root)
 
-			var has_gilded: bool = is_instance_valid(game) and ("gilded_skin" in game.rules.profile.owned)
-			var has_skin: bool = has_gilded or (is_instance_valid(game) and ("forest_skin" in game.rules.profile.owned))
-			var mag_node := rifle_inst.find_child("YS04_magazine", true, false) as Node3D
-			if is_instance_valid(mag_node) and is_instance_valid(game):
-				if "magazine2" in game.rules.profile.owned:
-					mag_node.scale = Vector3(1.15, 1.35, 1.12)
-				elif "magazine" in game.rules.profile.owned:
-					mag_node.scale.y = 1.22
+	# World muzzle flash puff for 3P gunfire positioned at real weapon/suppressor tip!
+	world_muzzle_flash = MeshInstance3D.new()
+	var fm := SphereMesh.new()
+	fm.radius = 0.058 if not bool(built_p["stats"].get("suppressed", false)) else 0.024
+	fm.height = fm.radius * 2.0
+	world_muzzle_flash.mesh = fm
+	world_muzzle_flash.position = p_root.position + (built_p.get("muzzle_tip", Vector3(0, 0.158, -0.375)) as Vector3) * 0.94
+	var fmat := StandardMaterial3D.new()
+	fmat.albedo_color = Color("ffe48a")
+	fmat.emission_enabled = true
+	fmat.emission = Color("ffba42")
+	fmat.emission_energy_multiplier = 4.2
+	fmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	world_muzzle_flash.material_override = fmat
+	world_muzzle_flash.visible = false
+	world_rifle_root.add_child(world_muzzle_flash)
 
-			for m in rifle_inst.find_children("*", "MeshInstance3D", true, false):
-				var mi := m as MeshInstance3D
-				if mi == null or mi.mesh == null:
-					continue
-				mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-				for s_idx in mi.mesh.get_surface_count():
-					var base_m: Material = mi.mesh.surface_get_material(s_idx)
-					if base_m is BaseMaterial3D:
-						var dup := (base_m as BaseMaterial3D).duplicate() as BaseMaterial3D
-						var mname := String(base_m.resource_name)
-						if "HandguardStock" in mname or "Magazine" in mname or "Grip" in mname:
-							if has_gilded and ("HandguardStock" in mname or "Magazine" in mname):
-								dup.albedo_color = Color("1f6f58")
-							elif has_skin and ("HandguardStock" in mname or "Magazine" in mname):
-								dup.albedo_color = Color("376c55")
-						elif has_gilded:
-							dup.albedo_color = Color("d8aa4c")
-							dup.metallic = 0.88
-							dup.roughness = 0.24
-						mi.set_surface_override_material(s_idx, dup)
-
-			# Synced Suppressor visual
-			if is_instance_valid(game) and game.rules.active_muzzle() == "suppressor":
-				var sup := MeshInstance3D.new()
-				var scyl := CylinderMesh.new()
-				scyl.top_radius = 0.015
-				scyl.bottom_radius = 0.015
-				scyl.height = 0.14
-				sup.mesh = scyl
-				sup.rotation.x = PI * 0.5
-				sup.position = Vector3(0.0, 0.048, -0.40)
-				var smat := StandardMaterial3D.new()
-				smat.albedo_color = Color("252c32")
-				smat.metallic = 0.65
-				smat.roughness = 0.36
-				sup.material_override = smat
-				world_rifle_root.add_child(sup)
-
-			# Synced compact Optic sight on top rail
-			var optic_id: String = game.rules.active_optic() if is_instance_valid(game) else ""
-			if optic_id == "red_dot" or optic_id == "scope_2x":
-				var op := MeshInstance3D.new()
-				var ocyl := CylinderMesh.new()
-				ocyl.top_radius = 0.016 if optic_id == "scope_2x" else 0.014
-				ocyl.bottom_radius = 0.016 if optic_id == "scope_2x" else 0.014
-				ocyl.height = 0.135 if optic_id == "scope_2x" else 0.068
-				op.mesh = ocyl
-				op.rotation.x = PI * 0.5
-				op.position = Vector3(0.0, 0.105, -0.025)
-				var omat := StandardMaterial3D.new()
-				omat.albedo_color = Color("1f252b")
-				omat.metallic = 0.72
-				omat.roughness = 0.32
-				op.material_override = omat
-				world_rifle_root.add_child(op)
-
-			# World muzzle flash puff for 3P gunfire
-			world_muzzle_flash = MeshInstance3D.new()
-			var fm := SphereMesh.new()
-			fm.radius = 0.068
-			fm.height = 0.136
-			world_muzzle_flash.mesh = fm
-			world_muzzle_flash.position = Vector3(0.0, 0.048, -0.41)
-			var fmat := StandardMaterial3D.new()
-			fmat.albedo_color = Color("ffe48a")
-			fmat.emission_enabled = true
-			fmat.emission = Color("ffba42")
-			fmat.emission_energy_multiplier = 4.2
-			fmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-			world_muzzle_flash.material_override = fmat
-			world_muzzle_flash.visible = false
-			world_rifle_root.add_child(world_muzzle_flash)
-
-	# Precision Left-Hand Foregrip IK Target on the YS-04 forward handguard!
+	# Precision Left-Hand Foregrip IK Target synced from active weapon's Socket_ForegripIK!
 	foregrip_ik_target = Marker3D.new()
 	foregrip_ik_target.name = "ForegripIKTarget"
-	foregrip_ik_target.position = Vector3(-0.020, -0.022, -0.115)
+	var fg_sock: Node3D = built_p["sockets"].get("foregrip_ik", null)
+	if is_instance_valid(fg_sock):
+		foregrip_ik_target.position = p_root.position + fg_sock.position * 0.94 + Vector3(0.0, -0.025, 0.02)
+	else:
+		foregrip_ik_target.position = Vector3(-0.020, -0.022, -0.115)
 	world_rifle_root.add_child(foregrip_ik_target)
+
+	# 1b. World-scale Modular Sidearm Pistol (Slot 3 -> weapon_slot 2) while Primary slings onto back!
+	world_pistol_root = Node3D.new()
+	world_pistol_root.name = "WorldPistolRoot"
+	weapon_r_attach.add_child(world_pistol_root)
+	var side_id: String = game.rules.active_weapon_id(2) if is_instance_valid(game) else "qsz92_pistol"
+	var side_ld: Dictionary = game.rules.active_weapon_loadout(2) if is_instance_valid(game) else {}
+	var built_s: Dictionary = WeaponVisuals.build_modular_weapon(side_id, side_ld, false, "")
+	var s_root: Node3D = built_s["root"]
+	s_root.scale = Vector3.ONE * 0.96
+	s_root.position = Vector3(0.0, -0.115, -0.075)
+	world_pistol_root.add_child(s_root)
+	world_pistol_root.visible = false
 
 	if is_instance_valid(left_arm_ik) and is_instance_valid(left_elbow_pole):
 		left_arm_ik.set_target_node(0, left_arm_ik.get_path_to(foregrip_ik_target))
@@ -574,17 +532,22 @@ func _sync_weapon_mount(slot: int, force_holster: bool):
 		world_rifle_root.rotation = Vector3(PI * 0.5, 0.0, 0.0)
 		world_rifle_root.scale = Vector3.ONE
 		world_knife_root.visible = false
+		if is_instance_valid(world_pistol_root):
+			world_pistol_root.visible = false
 	else:
 		if world_rifle_root.get_parent() != weapon_back_attach:
 			world_rifle_root.get_parent().remove_child(world_rifle_root)
 			weapon_back_attach.add_child(world_rifle_root)
-		# Sleek diagonal holster flush across Shaoyu's upper back (matched to Weapon_Back socket!)
 		world_rifle_root.position = Vector3.ZERO
 		world_rifle_root.rotation = Vector3(PI * 0.5, 0.0, 0.0)
-		world_rifle_root.scale = Vector3.ONE * 0.92
+		world_rifle_root.scale = Vector3.ONE * 0.90
 		world_knife_root.visible = (not is_first_person) and (slot == 1) and (not force_holster)
 		world_knife_root.position = Vector3.ZERO
 		world_knife_root.rotation = Vector3(PI * 0.5, 0.0, 0.0)
+		if is_instance_valid(world_pistol_root):
+			world_pistol_root.visible = (not is_first_person) and (slot == 2) and (not force_holster)
+			world_pistol_root.position = Vector3.ZERO
+			world_pistol_root.rotation = Vector3(PI * 0.5, 0.0, 0.0)
 
 	# Keep TwoBoneIK3D target path valid if rifle reparented
 	if is_instance_valid(left_arm_ik) and is_instance_valid(foregrip_ik_target):
@@ -606,6 +569,8 @@ func _apply_visibility():
 		world_rifle_root.visible = show_upper
 	if is_instance_valid(world_knife_root):
 		world_knife_root.visible = show_upper and (cur_weapon_slot == 1) and (not cur_rifle_holstered)
+	if is_instance_valid(world_pistol_root):
+		world_pistol_root.visible = show_upper and (cur_weapon_slot == 2) and (not cur_rifle_holstered)
 
 
 func set_first_person(fp: bool):

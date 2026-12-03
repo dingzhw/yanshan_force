@@ -310,8 +310,8 @@ func run():
 	var saved_v3: bool = game._save()
 	var raw_v3 = JSON.parse_string(FileAccess.get_file_as_string(mig_path))
 	verify(
-		backup_created and saved_v3 and raw_v3 is Dictionary and int(raw_v3.get("schema_version", 0)) == 3 and str(raw_v3.get("future_custom_tag", "")) == "preserve_me_v9" and "boar_1" in raw_v3.get("achievements", []),
-		"v0.8.2_dev1 C7: legacy v2->v3 upgrade creates pre-upgrade backup, upgrades schema cleanly & preserves unknown future fields"
+		backup_created and saved_v3 and raw_v3 is Dictionary and int(raw_v3.get("schema_version", 0)) == game.rules.PROFILE_SCHEMA_VERSION and str(raw_v3.get("future_custom_tag", "")) == "preserve_me_v9" and "boar_1" in raw_v3.get("achievements", []),
+		"v0.8.2_dev1 C7: legacy v2->v4 upgrade creates pre-upgrade backup, upgrades schema cleanly & preserves unknown future fields"
 	)
 	game.start_action(true, "normal")
 	game.force_save_fail_for_test = true

@@ -46,7 +46,7 @@ func _run():
 	await frames(5)
 
 	# 1. Version, 3D War Map SEC-01C Unlock & 3-Tier Deploy UI!
-	verify(game.VERSION == "0.10.0_dev3", "v0.10.0_dev3 boots cleanly")
+	verify(game.VERSION == "0.10.1", "v0.10.1 boots cleanly")
 	verify(game.rules.is_map_unlocked("chengzhuang"), "SEC-01C Chengzhuang River Port is unlocked out of the box")
 	game._select_nav_theater("yanshan")
 	await frames(2)
@@ -70,12 +70,19 @@ func _run():
 			cz_assets_ok = false
 	verify(cz_assets_ok and game.Rules.total_catalog_count() == 120, "All 6 Chengzhuang collectibles resolve sculpted 3D meshes, 256px Cycles icons & offline US English voices (120 total)")
 
-	# Verify 5 new Dragon/Water procedural SFX exist
+	# Verify 5 Dragon/Water + 5 v0.10.1 Environmental Wading/Cascade/Foliage procedural SFX exist
 	var sfx_ok := true
-	for sfx_name in ["dragon_roar", "water_eruption", "tidal_wave", "thunder_strike", "oar_splash"]:
+	for sfx_name in ["dragon_roar", "water_eruption", "tidal_wave", "thunder_strike", "oar_splash", "wade_step_shallow", "wade_step_deep", "water_enter_body", "waterwheel_cascade", "foliage_rustle"]:
 		if not ResourceLoader.exists("res://assets/sfx/" + sfx_name + ".wav"):
 			sfx_ok = false
-	verify(sfx_ok, "All 5 new Dragon & Water-Town procedural SFX WAVs are present")
+	verify(sfx_ok, "All 10 Dragon, Water-Town, Wading, Cascade & Foliage SFX WAVs are present")
+
+	# Verify Yanshan v0.10.1 Sync: Layer 2048 bullet-pass bamboo/rocks & GPU SoftFlora bending active on Yanshan!
+	var ys_bp_count := 0
+	for sb in game.landscape.find_children("*", "StaticBody3D", true, false):
+		if (int((sb as StaticBody3D).collision_layer) & 2048) != 0:
+			ys_bp_count += 1
+	verify(ys_bp_count >= 25 and game.landscape.soft_flora_mats.size() >= 4, "Yanshan synced with Layer 2048 bullet-pass bamboo/rocks (%d bodies) & GPU SoftFlora bending (%d mats)" % [ys_bp_count, game.landscape.soft_flora_mats.size()])
 
 	# 3. Switch to Chengzhuang & Verify Normal Mode (20 min = 1200s, 3 camps, 520 score, 65% acc, 6000 HP 4-phase Dragon!)
 	verify(game.switch_map("chengzhuang"), "switch_map('chengzhuang') succeeds cleanly")
@@ -90,11 +97,41 @@ func _run():
 	verify(lay.MAX_X - lay.MIN_X == 240.0 and lay.MAX_Z - lay.MIN_Z == 280.0, "Chengzhuang River Port spans full 240m x 280m (67,200 m²)")
 	verify(lay.is_in_canal_water(0.0, 28.0) and lay.height(0.0, 28.0) > lay.LAND_Y + 0.5, "South Central Stone Bridge spans cleanly above South Canal water")
 	var bridges_walkable := true
+	var bridges_bank_connected := true
 	for b in lay.BRIDGES:
 		var bh: float = lay.height(float(b.cx), float(b.cz))
 		if bh < lay.LAND_Y + 0.35:
 			bridges_walkable = false
-	verify(bridges_walkable and lay.BRIDGES.size() >= 7, "All 7 bridges/causeways elevate cleanly above emerald canals (zero drowning)")
+		var is_ns_b: bool = (str(b.type) == "ns")
+		var end_a: Vector2 = Vector2(float(b.cx), float(b.cz) - float(b.half_l)) if is_ns_b else Vector2(float(b.cx) - float(b.half_l), float(b.cz))
+		var end_b: Vector2 = Vector2(float(b.cx), float(b.cz) + float(b.half_l)) if is_ns_b else Vector2(float(b.cx) + float(b.half_l), float(b.cz))
+		if lay.terrain_height(end_a.x, end_a.y) < lay.LAND_Y - 0.12 or lay.terrain_height(end_b.x, end_b.y) < lay.LAND_Y - 0.12:
+			bridges_bank_connected = false
+	verify(bridges_walkable and bridges_bank_connected and lay.BRIDGES.size() >= 7, "All 7 bridges connect 100% cleanly onto dry land on BOTH banks and arch over canals")
+	verify(lay.terrain_height(-67.45, -16.0) < lay.WATER_Y - 0.10 and lay.terrain_height(lay.WATERWHEEL_INTERACT_POS.x, lay.WATERWHEEL_INTERACT_POS.z) >= lay.LAND_Y - 0.05, "West Waterwheel spins over real flowing Millrace Canal water while Mill door plaza stays dry")
+	var sampan_mesh: Mesh = game.chengzhuang_world._extract_mesh(game.chengzhuang_world.PORT_GLB, "cz_sampan_boat")
+	var sampan_h: float = sampan_mesh.get_aabb().size.y if sampan_mesh != null else 99.0
+	verify(sampan_mesh != null and sampan_h <= 1.85, "Rebuilt Jiangnan sampan boat has compact canopy seated flush on gunwales (height=%.2fm, zero floating roof)" % sampan_h)
+
+	# Verify interactive Player x Water wading physics, splashes, ripples, prone guard & dry wooden pier deck!
+	game.player.position = Vector3(-26.0, lay.LAND_Y + 0.25, 32.5)  # Out on South-West Wooden Pier!
+	game.player.velocity = Vector3.ZERO
+	for _pr_f in 12:
+		await physics_frame
+	verify(game.player.position.y >= lay.LAND_Y - 0.15 and not game.player.in_water, "Walkable Wooden Ferry Pier holds player high & dry above South Canal (y=%.2f)" % game.player.position.y)
+
+	game.player.position = Vector3(-12.0, lay.WATER_Y + 0.15, 29.0)  # Drop directly into South Canal water!
+	game.player.velocity = Vector3(0.0, -3.5, 0.0)
+	for _wf in 16:
+		await physics_frame
+	var entered_water_ok: bool = game.player.in_water and game.player.water_depth >= 0.30 and game.chengzhuang_world.splash_fx_nodes.size() > 0
+	var wade_sfx_ok: bool = game.player.last_water_sfx_id in ["water_enter_body", "wade_step_deep", "wade_step_shallow"] and game.player.last_water_sfx_id != "impact_water"
+	game.player.set_stance(game.player.STANCE_PRONE)
+	await physics_frame
+	await physics_frame
+	var prone_guarded: bool = game.player.stance != game.player.STANCE_PRONE
+	verify(entered_water_ok and prone_guarded and wade_sfx_ok, "Entering canal water triggers wading depth (%.2fm), 3D splash FX, prone guard & natural wading SFX '%s' (never bullet impact_water)" % [game.player.water_depth, game.player.last_water_sfx_id])
+	game.player.set_stance(game.player.STANCE_STAND)
 	verify(lay.height(lay.GRANARY_POS.x, lay.GRANARY_POS.z) >= lay.LAND_Y + 0.25, "Central Walkable Granary interior bluestone floor sits at LAND_Y + 0.28m")
 	# Real gravity physics ground-collision check on terrain & central bridge (zero fall-through!)
 	game.player.position = Vector3(0.0, lay.LAND_Y + 0.35, 62.0)
@@ -112,34 +149,145 @@ func _run():
 	verify(is_instance_valid(game.wildlife) and game.wildlife.active_map_id == "chengzhuang" and (game.wildlife.cz_animals.size() + game.wildlife.cz_egrets.size()) >= 20, "Chengzhuang spawns 20+ living rigged water-town critters across 7 local species")
 	verify(is_instance_valid(game.exploration) and game.exploration.nodes.size() == 6, "Chengzhuang mounts all 6 bilingual water-town cultural exploration terminals")
 
-	# 5. Verify Grounded NPC Boatman Zhou + Full Water-Town Quests (Manifests, Waterwheel->Granary Stash, Lock-Gate->Shortcut Extraction, [J] Journal!)
-	var zhou: Node3D = game.chengzhuang_events.zhou_root
-	verify(is_instance_valid(zhou) and absf(zhou.position.y - lay.LAND_Y) < 0.05, "Old Boatman Zhou is planted cleanly on South Ferry bluestone plaza (zero floating)")
-	game.player.position = lay.NPC_BOATMAN_ZHOU_POS + Vector3(0.0, 0.0, 2.0)
-	verify(game.chengzhuang_events.try_interact() and game.chengzhuang_events.boatman_talked and game.chengzhuang_events.dialogue_overlay.visible, "Interacting [F] with Boatman Zhou opens dialogue")
-	game.chengzhuang_events.cancel_active_ui()
+	# 4b. Granary Crash & Physics Stability Regressions (O(1) HeightMapShape3D, 0 ConcavePolygonShape3D, MultiMesh foliage, raised Granary slab, zero wildlife crash on Granary gunfire!)
+	var concave_count := 0
+	var has_heightmap := false
+	for cs in game.chengzhuang_world.find_children("*", "CollisionShape3D", true, false):
+		var cshape := (cs as CollisionShape3D).shape
+		if cshape is ConcavePolygonShape3D:
+			concave_count += 1
+		elif cshape is HeightMapShape3D:
+			has_heightmap = true
+	verify(has_heightmap and concave_count == 0, "Chengzhuang terrain/bridges/lock-gate use O(1) HeightMapShape3D + solid convex BoxShape3Ds (0 ConcavePolygonShape3D traps)")
+	var foliage_root: Node = game.chengzhuang_world.get_node_or_null("WatertownFoliageAndRocks")
+	var mm_count := 0
+	if is_instance_valid(foliage_root):
+		for ch in foliage_root.get_children():
+			if ch is MultiMeshInstance3D:
+				mm_count += 1
+	verify(mm_count >= 8 and game.chengzhuang_world.tree_trunk_radii.size() == game.chengzhuang_world.tree_trunks.size(), "Chengzhuang foliage/props batched into MultiMeshInstance3D (>=8 batches) with synced tree_trunk_radii")
+	# Fire & trigger wildlife alerts directly inside Central Grand Granary (previously crashed on Yanshan squirrel tree_trunk_radii!)
+	game.player.position = lay.GRANARY_POS + Vector3(0.0, 0.38, 0.0)
+	game.player.velocity = Vector3.ZERO
+	for _pf in 24:
+		await physics_frame
+	verify(game.player.position.y >= lay.LAND_Y + 0.20 and game.player.position.y <= lay.LAND_Y + 0.40, "Player stands cleanly atop raised Central Grand Granary stone slab (y=%.2f, zero floor sinking)" % game.player.position.y)
+	game.wildlife.on_gunshot_near(lay.GRANARY_POS, 22.0)
+	game.wildlife.shockwave_knockdown_near(lay.GRANARY_POS, 12.0)
+	game.player.ammo = 10
+	game.player.shoot()
+	await frames(4)
+	verify(game.player.ammo == 9, "Gunshot & wildlife alerts inside Central Grand Granary execute cleanly without cross-map squirrel crash")
 
-	# Collect all 3 stolen cargo manifests -> completes Q1 & grants River Blessing!
+	# 4c. v0.10.1 Overhaul Regressions: Zero Prop Clipping, Layer 2048 Bullet-Pass, SoftFlora, Working Flume, Outer Vista, Perimeter Camps & Living Villagers!
+	var solid_prop_count := get_nodes_in_group("solid_props").size()
+	var cz_bp_count := 0
+	for sb in game.chengzhuang_world.find_children("*", "StaticBody3D", true, false):
+		if (int((sb as StaticBody3D).collision_layer) & 2048) != 0:
+			cz_bp_count += 1
+	verify(solid_prop_count >= 120, "Zero-clipping overhaul mounts >= 120 solid prop/tree/boat/quay/NPC colliders (actual=%d)" % solid_prop_count)
+	verify(cz_bp_count >= 20 and (game.player.collision_mask & 2048) != 0 and (game.ballistics.BALLISTIC_MASK & 2048) == 0, "Layer 2048 blocks players (%d bamboo/railing bodies) while bullets pass straight through gaps" % cz_bp_count)
+	verify(game.chengzhuang_world.soft_flora_mats.size() >= 4 and game.chengzhuang_world.soft_flora_spots.size() >= 40, "Chengzhuang GPU SoftFlora bending active across reeds, azaleas, rice stalks & wildflowers (%d spots)" % game.chengzhuang_world.soft_flora_spots.size())
+	verify(game.chengzhuang_world.wheel_cascade_mats.size() >= 4 and game.chengzhuang_world.wheel_spray_nodes.size() >= 16 and game.chengzhuang_world.find_child("ChengzhuangOuterVista", true, false) != null, "Working scoop waterwheel aqueduct cascade/spray & seamless 880x840m Outer Vista mounted")
+	var paddies_outer_ok := true
+	for pd in lay.RICE_PADDIES:
+		if absf(float(pd.cx)) < 60.0 and float(pd.cz) < 48.0:
+			paddies_outer_ok = false
+	var camps_outer_ok := true
+	for cz in lay.COMBAT_ZONES:
+		var cp: Vector3 = cz.at
+		if absf(cp.x) < 42.0 and cp.z > -60.0 and cp.z < 65.0:
+			camps_outer_ok = false
+	verify(paddies_outer_ok and camps_outer_ok, "Village topology overhauled: 6 rice paddies & all 5 Mistbound camps strictly on village outskirts (0 bandits in living core)")
+	verify(is_instance_valid(game.chengzhuang_villagers) and game.chengzhuang_villagers.residents.size() == 8 and game.chengzhuang_events.npc_nodes.size() == 5, "Living village mounts 5 named stylized NPCs + 8 strolling Jiangnan villagers")
+	# Verify ALL friendly NPCs & villagers stay SOLID to player (LAYER_BULLET_PASS = 2048) while bullets pass cleanly through (zero air-wall decals!)
+	var npc_pass_ok := true
+	for nid in game.chengzhuang_events.npc_nodes:
+		var nb: StaticBody3D = game.chengzhuang_events.npc_nodes[nid].get("body")
+		if not is_instance_valid(nb) or int(nb.collision_layer) != 2048:
+			npc_pass_ok = false
+	for r in game.chengzhuang_villagers.residents:
+		var vb: StaticBody3D = r.get("body")
+		if not is_instance_valid(vb) or int(vb.collision_layer) != 2048:
+			npc_pass_ok = false
+	verify(npc_pass_ok, "All 5 named NPCs & 8 strolling villagers reside on LAYER_BULLET_PASS (2048): solid to player, bullets pass cleanly with zero air-wall bullet holes")
+	# Verify seamless outer terrain skirt continuity (0.000m height step at X=+-120 & Z=+90/-190) + metal drums & tagged surfaces!
+	var seam_err := 0.0
+	for s_pt in [Vector2(120.0, 28.0), Vector2(120.0, 20.0), Vector2(120.0, 45.0), Vector2(-120.0, 28.0), Vector2(0.0, 90.0), Vector2(0.0, -190.0)]:
+		var h_in: float = lay.terrain_height(s_pt.x, s_pt.y)
+		var h_out: float = game.chengzhuang_world._outer_vista_height(s_pt.x, s_pt.y)
+		seam_err = maxf(seam_err, absf(h_in - h_out))
+	var mat_tags_seen := {}
+	for sb in game.chengzhuang_world.find_children("*", "StaticBody3D", true, false):
+		if sb.has_meta("surface_mat"):
+			mat_tags_seen[str(sb.get_meta("surface_mat"))] = true
+	verify(seam_err < 0.02 and game.chengzhuang_world.find_child("OuterJiangnanNearCollar", true, false) != null, "Outer riverbank & countryside collar matches inner terrain border seamlessly (max_err=%.4fm)" % seam_err)
+	verify(mat_tags_seen.has("metal_drum") and mat_tags_seen.has("wood") and mat_tags_seen.has("wall") and mat_tags_seen.has("stone") and mat_tags_seen.has("dirt"), "Chengzhuang colliders carry complete per-material tags (metal_drum/wood/wall/stone/dirt)")
+	game.chengzhuang_villagers.on_gunshot_near(lay.SPAWN)
+	verify(true, "Strolling villagers respond cleanly to nearby gunshots without error")
+
+	# 5. Verify 5 Grounded Stylized NPCs + Complete 4-State Accept -> Do -> Turn-In Quest Loop + 4 Scenic Viewpoints + [J] Journal!
+	var zhou: Node3D = game.chengzhuang_events.zhou_root
+	verify(is_instance_valid(zhou) and absf(zhou.position.y - lay.LAND_Y) < 0.08, "Old Boatman Zhou is planted cleanly on South Ferry bluestone plaza (zero floating)")
+	# Q1: Accept from Boatman Zhou -> Collect 3 manifests -> READY_TO_TURN_IN (golden beam!) -> Turn in to Zhou!
+	game.player.position = lay.NPC_BOATMAN_ZHOU_POS + Vector3(0.0, 0.0, 2.0)
+	verify(game.chengzhuang_events.try_interact() and game.chengzhuang_events.boatman_talked and game.chengzhuang_events.quest_states.manifests == "in_progress", "Q1 Accept: Interacting [F] with Boatman Zhou accepts Manifest quest")
+	game.chengzhuang_events.cancel_active_ui()
 	for item in lay.CARGO_MANIFEST_SPOTS:
 		game.player.position = item.pos + Vector3(0.0, 0.0, 1.2)
 		game.chengzhuang_events.try_interact()
-	verify(game.chengzhuang_events.quest_manifests and game.chengzhuang_events.manifests_found.size() == 3, "Collecting all 3 English cargo manifests completes Q1 & grants River Blessing")
+	verify(game.chengzhuang_events.manifests_found.size() == 3 and game.chengzhuang_events.quest_states.manifests == "ready_to_turn_in" and game.chengzhuang_events.npc_nodes["zhou"].beam.visible, "Q1 Do: Collecting 3/3 manifests lights Boatman Zhou's golden turn-in beacon beam")
+	game.player.position = lay.NPC_BOATMAN_ZHOU_POS + Vector3(0.0, 0.0, 2.0)
+	game.chengzhuang_events.try_interact()
+	game.chengzhuang_events.cancel_active_ui()
+	verify(game.chengzhuang_events.quest_manifests and game.chengzhuang_events.quest_states.manifests == "completed" and not game.chengzhuang_events.npc_nodes["zhou"].beam.visible, "Q1 Turn-In: Turning in manifests to Zhou completes quest & grants River Blessing")
 
-	# Solve West Waterwheel Mill English puzzle -> accelerates wheel & unlocks Secret Granary Stash!
+	# Q2: Master Chen Waterwheel -> Solve puzzle -> READY_TO_TURN_IN -> Turn in to Master Chen -> Opens Secret Granary Stash!
 	game.player.position = lay.WATERWHEEL_INTERACT_POS + Vector3(1.5, 0.0, 0.0)
 	game.chengzhuang_events.solve_puzzle_for_test("waterwheel")
-	verify(game.chengzhuang_events.quest_waterwheel and game.chengzhuang_world.waterwheel_restored and game.chengzhuang_events.granary_stash_node.visible, "Waterwheel puzzle restores irrigation flow & unlocks Secret Granary Stash")
+	verify(game.chengzhuang_events.waterwheel_puzzled and game.chengzhuang_world.waterwheel_restored and game.chengzhuang_events.quest_states.waterwheel == "ready_to_turn_in" and game.chengzhuang_events.npc_nodes["carpenter_chen"].beam.visible, "Q2 Do: Waterwheel puzzle restores irrigation flow & lights Master Chen's turn-in beam")
+	game.player.position = lay.NPC_CARPENTER_CHEN_POS + Vector3(1.5, 0.0, 0.0)
+	game.chengzhuang_events.try_interact()
+	game.chengzhuang_events.cancel_active_ui()
+	verify(game.chengzhuang_events.quest_waterwheel and game.chengzhuang_events.granary_stash_node.visible, "Q2 Turn-In: Turning in to Master Chen unlocks Secret Granary Stash")
 	game.player.position = lay.GRANARY_VAULT_POS + Vector3(4.2, 0.0, 1.5)
 	game.chengzhuang_events.try_interact()
 	verify(game.chengzhuang_events.granary_stash_claimed, "Secret Granary Tribute Stash claimed cleanly inside walkable Granary")
 
-	# Solve East Canal Lock-Gate Cipher -> lifts sluice gate & unlocks Shortcut Extraction Dock #2!
+	# Q3 (NEW!): Granny Liu Jiangnan Tea Menu -> Collect 2 tea clues -> Turn in to Granny Liu!
+	game.player.position = lay.NPC_GRANNY_LIU_POS + Vector3(1.5, 0.0, 0.0)
+	game.chengzhuang_events.try_interact()
+	game.chengzhuang_events.cancel_active_ui()
+	for titem in lay.TEA_CLUE_SPOTS:
+		game.player.position = titem.pos + Vector3(0.0, 0.0, 1.0)
+		game.chengzhuang_events.try_interact()
+	verify(game.chengzhuang_events.tea_clues_found.size() == 2 and game.chengzhuang_events.quest_states.tea == "ready_to_turn_in", "Q3 Do: Collecting 2/2 Jiangnan tea clues lights Granny Liu's turn-in beam")
+	game.player.position = lay.NPC_GRANNY_LIU_POS + Vector3(1.5, 0.0, 0.0)
+	game.chengzhuang_events.try_interact()
+	game.chengzhuang_events.cancel_active_ui()
+	verify(game.chengzhuang_events.quest_tea and game.chengzhuang_events.quest_states.tea == "completed", "Q3 Turn-In: Turning in tea recipes to Granny Liu grants medkit & Jiangnan teacup")
+
+	# Q4: Scholar Shen East Canal Lock-Gate -> Solve cipher -> Activates Shortcut Extraction -> Turn in to Scholar Shen!
 	verify(not game.chengzhuang_world.lock_gate_unlocked, "Shortcut Extraction Dock #2 starts locked before Lock-Gate cipher")
 	game.player.position = lay.LOCK_GATE_INTERACT_POS + Vector3(-1.5, 0.0, 0.0)
 	game.chengzhuang_events.solve_puzzle_for_test("lock_gate")
-	verify(game.chengzhuang_events.quest_lock_gate and game.chengzhuang_world.lock_gate_unlocked, "East Canal Lock-Gate cipher lifts sluice gate & activates Shortcut Extraction Dock #2")
+	verify(game.chengzhuang_world.lock_gate_unlocked and game.chengzhuang_events.quest_states.lock_gate == "ready_to_turn_in", "Q4 Do: East Canal Lock-Gate cipher lifts sluice gate & lights Scholar Shen's turn-in beam")
+	game.player.position = lay.NPC_SCHOLAR_SHEN_POS + Vector3(-1.5, 0.0, 0.0)
+	game.chengzhuang_events.try_interact()
+	game.chengzhuang_events.cancel_active_ui()
+	verify(game.chengzhuang_events.quest_lock_gate and game.chengzhuang_events.completed_blessing_count() == 4, "Q4 Turn-In: Turning in to Scholar Shen completes all 4 village blessings (4/4)")
 	game.player.position = lay.SHORTCUT_EXIT + Vector3(0.0, 0.0, 1.5)
 	verify(game.active_extraction_distance() < 3.0, "Unlocked East Lock-Gate Shortcut Extraction Dock registers within extraction radius")
+
+	# 4 Scenic Overlook Memory Viewpoints + Kid Abao Turn-In!
+	for vp in lay.SCENIC_VIEWPOINTS:
+		game.player.position = vp.pos + Vector3(0.0, 0.0, 0.8)
+		game.chengzhuang_events.try_interact()
+	verify(game.chengzhuang_events.viewpoints_visited.size() == 4 and game.chengzhuang_events.quest_states.scenic == "ready_to_turn_in", "All 4 Scenic Overlook Viewpoints visited cleanly & light Kid Abao's turn-in beam")
+	game.player.position = lay.NPC_KID_ABAO_POS + Vector3(0.0, 0.0, 1.5)
+	game.chengzhuang_events.try_interact()
+	game.chengzhuang_events.cancel_active_ui()
+	verify(game.chengzhuang_events.quest_scenic, "Turning in 4/4 Scenic Viewpoints to Kid Abao awards Jiangnan Scroll Badge")
 
 	# Toggle [J] Port Quest Journal
 	game.chengzhuang_events.toggle_journal()

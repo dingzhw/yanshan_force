@@ -5,9 +5,13 @@ extends Node3D
 ## - Physically damped 2-axis swinging 3D Achievement Weapon Charm mounted beneath the forward rail!
 
 const Achievements = preload("res://scripts/achievements.gd")
+const WeaponCatalog = preload("res://scripts/weapon_catalog.gd")
+const WeaponVisuals = preload("res://scripts/weapon_visuals.gd")
 
 var game
 var gun_pivot: Node3D
+var weapon_mount: Node3D
+var arms_anchor: Node3D
 var rifle: Node3D
 var rifle_meshes: Array[MeshInstance3D] = []
 var attachments_root: Node3D
@@ -16,8 +20,27 @@ var optic_root: Node3D
 var optic_housing: Node3D
 var reticle_dot: MeshInstance3D
 var support_grip: Node3D
-var bolt_carrier: MeshInstance3D
-var bolt_base_pos := Vector3(0.015, 0.162, -0.025)
+var bolt_carrier: Node3D
+var bolt_base_pos := Vector3(0.018, 0.165, -0.020)
+var current_weapon_id := ""
+var current_weapon_stats: Dictionary = {}
+var current_handles: Dictionary = {}
+var muzzle_tip_local := Vector3(0.0, 0.158, -0.375)
+var eject_local := Vector3(0.022, 0.165, -0.020)
+
+# Live 3D Tactical Laser & Flashlight ([L] toggle)
+var tactical_enabled := true
+var laser_beam: MeshInstance3D
+var laser_dot: MeshInstance3D
+var flashlight_spot: SpotLight3D
+var laser_color_cur := Color(0, 0, 0, 0)
+var has_flashlight_cur := false
+
+# Volumetric Muzzle Flash (with side brake jets!) + Barrel Heat Smoke Wisps
+var side_flash_jets: Node3D
+var smoke_wisps: Array[Dictionary] = []
+var smoke_mat: StandardMaterial3D
+var barrel_heat := 0.0
 
 # Physically swinging 3D Achievement Weapon Charm
 var charm_anchor: Node3D
@@ -29,9 +52,10 @@ var charm_vel := Vector2.ZERO
 var prev_world_yaw := 0.0
 var prev_yaw_ready := false
 
-# Brass shell casings pool
+# Brass & 12G Shotgun Hull casings pool
 var shell_casings: Array = []
 var shell_mat: StandardMaterial3D
+var hull_12g_mat: StandardMaterial3D
 
 # Skinned first-person arms nodes & knife attachment
 var arms_root: Node3D
@@ -48,16 +72,22 @@ var slash_arc_mat: ShaderMaterial
 var flash: Node3D
 var light: OmniLight3D
 var magazine: Node3D
+var mag_base_pos := Vector3.ZERO
 var shot_left := 0.0
 var bolt_kick := 0.0
+var empty_lockback := false
 var recoil_z := 0.0
 var recoil_rot_x := 0.0
+var recoil_roll_z := 0.0
+var inspect_left := 0.0
+const INSPECT_DURATION := 2.4
+var scope_hidden := false
 var slash_left := 0.0
 var slash_duration := 0.34
 var slash_combo := 0
 var slam_left := 0.0
 const SLAM_DURATION := 0.50
-var weapon_slot := 0  # 0 = YS-04 Carbine, 1 = Tactical Knife
+var weapon_slot := 0  # 0 = Primary Firearm, 1 = Tactical Knife, 2 = Sidearm Pistol
 var elapsed := 0.0
 var aim_blend := 0.0
 
@@ -69,111 +99,86 @@ func _ready():
 	var has_gilded = "gilded_skin" in game.rules.profile.owned
 	var has_skin = has_gilded or ("forest_skin" in game.rules.profile.owned)
 
-	# v0.8.2 V81-9: Unified rigid gun_pivot (scale 1,1,1) so rifle, optics, attachments, muzzle flash, bolt & charm
-	# ALL rotate as ONE solid firearm during reload, recoil & ADS — zero optic detachment!
 	gun_pivot = Node3D.new()
 	gun_pivot.name = "GunPivot"
 	add_child(gun_pivot)
 
-	rifle = game._model(gun_pivot, "res://assets/slice/rifle.glb", Vector3.ZERO, 0.22, 0)
-	magazine = rifle.find_child("YS04_magazine", true, false)
-	var has_mag2 = "magazine2" in game.rules.profile.owned
-	var has_mag1 = "magazine" in game.rules.profile.owned
-	if is_instance_valid(magazine):
-		if has_mag2:
-			magazine.scale = Vector3(1.18, 1.42, 1.15)
-		elif has_mag1:
-			magazine.scale.y = 1.25
+	# Dedicated permanent mount for fp_arms.glb at 1:1 gun_pivot meters (never destroyed on weapon swap!)
+	arms_anchor = Node3D.new()
+	arms_anchor.name = "ArmsAnchor"
+	gun_pivot.add_child(arms_anchor)
 
-	rifle_meshes.clear()
-	for m in rifle.find_children("*", "MeshInstance3D", true, false):
-		var mi := m as MeshInstance3D
-		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		if mi.mesh != null:
-			for s_idx in mi.mesh.get_surface_count():
-				var base_m: Material = mi.mesh.surface_get_material(s_idx)
-				if base_m is BaseMaterial3D:
-					var dup := (base_m as BaseMaterial3D).duplicate() as BaseMaterial3D
-					var fmt_s: int = int(mi.mesh.surface_get_format(s_idx))
-					if (fmt_s & Mesh.ARRAY_FORMAT_COLOR) != 0:
-						dup.vertex_color_use_as_albedo = true
-					var mname := String(base_m.resource_name)
-					if "HandguardStock" in mname or "Magazine" in mname or "Grip" in mname:
-						dup.metallic = 0.24 if has_gilded else 0.08
-						dup.roughness = 0.42 if has_gilded else 0.72
-						dup.metallic_specular = 0.40 if has_gilded else 0.22
-						if has_gilded and ("HandguardStock" in mname or "Magazine" in mname):
-							dup.albedo_color = Color("1f6f58")
-						elif has_skin and ("HandguardStock" in mname or "Magazine" in mname):
-							dup.albedo_color = Color("376c55")
-					else:
-						# Machined anodized gunmetal steel receiver, barrel & Picatinny rail (or gilded bronze-gold with gilded_skin!)
-						if has_gilded:
-							dup.albedo_color = Color("d8aa4c")
-							dup.metallic = 0.90
-							dup.roughness = 0.22
-							dup.metallic_specular = 0.72
-						else:
-							dup.metallic = 0.74
-							dup.roughness = 0.30
-							dup.metallic_specular = 0.55
-					mi.set_surface_override_material(s_idx, dup)
-		rifle_meshes.append(mi)
+	# Dynamic mount for whichever of the 5 modular PBR firearms is active
+	weapon_mount = Node3D.new()
+	weapon_mount.name = "WeaponMount"
+	gun_pivot.add_child(weapon_mount)
+	rifle = weapon_mount
 
-	# Low-profile M-LOK polymer rail cover under forend (also carries forest_skin tint!)
-	support_grip = Node3D.new()
-	support_grip.position = Vector3(0.0, 0.136, -0.145)
-	rifle.add_child(support_grip)
-	var mlok_panel := MeshInstance3D.new()
-	var mlok_box := BoxMesh.new()
-	mlok_box.size = Vector3(0.030, 0.006, 0.095)
-	mlok_panel.mesh = mlok_box
-	var mlok_mat := StandardMaterial3D.new()
-	mlok_mat.albedo_color = Color("c9993c") if has_gilded else (Color("376c55") if has_skin else Color("2b3538"))
-	mlok_mat.roughness = 0.36 if has_gilded else 0.72
-	mlok_mat.metallic = 0.75 if has_gilded else 0.08
-	mlok_mat.metallic_specular = 0.18
-	mlok_panel.material_override = mlok_mat
-	mlok_panel.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	support_grip.add_child(mlok_panel)
-	rifle_meshes.append(mlok_panel)
+	attachments_root = Node3D.new()
+	attachments_root.name = "AttachmentsRoot"
+	gun_pivot.add_child(attachments_root)
 
-	# Reciprocating brushed-steel bolt carrier visible in the right ejection port!
-	bolt_carrier = MeshInstance3D.new()
-	var bolt_box := BoxMesh.new()
-	bolt_box.size = Vector3(0.008, 0.016, 0.046)
-	bolt_carrier.mesh = bolt_box
-	bolt_carrier.position = bolt_base_pos
-	var bolt_mat := StandardMaterial3D.new()
-	bolt_mat.albedo_color = Color("a8b2b8")
-	bolt_mat.metallic = 0.90
-	bolt_mat.roughness = 0.24
-	bolt_carrier.material_override = bolt_mat
-	bolt_carrier.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	gun_pivot.add_child(bolt_carrier)
-	rifle_meshes.append(bolt_carrier)
-
-	# Polished 5.56mm brass casing material
+	# Polished brass casing & crimson 12G shotgun hull materials
 	shell_mat = StandardMaterial3D.new()
 	shell_mat.albedo_color = Color("d8b252")
 	shell_mat.metallic = 0.92
 	shell_mat.roughness = 0.22
 
+	hull_12g_mat = StandardMaterial3D.new()
+	hull_12g_mat.albedo_color = Color("c82828")
+	hull_12g_mat.metallic = 0.25
+	hull_12g_mat.roughness = 0.42
+
+	smoke_mat = StandardMaterial3D.new()
+	smoke_mat.albedo_color = Color(0.78, 0.82, 0.84, 0.34)
+	smoke_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	smoke_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+
 	_build_reflex_optic()
-	_build_attachments()
 	_build_charm_mount()
 	_setup_skinned_arms(has_skin)
 	_setup_knife_attachment()
 	_build_slash_arc()
 	_build_muzzle_flash()
+	_build_tactical_emitters()
 
 	refresh_loadout()
 	set_weapon_slot(0)
 
+func _build_tactical_emitters():
+	laser_beam = MeshInstance3D.new()
+	var lc := CylinderMesh.new()
+	lc.top_radius = 0.0014
+	lc.bottom_radius = 0.0014
+	lc.height = 1.0
+	lc.radial_segments = 6
+	laser_beam.mesh = lc
+	laser_beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	laser_beam.hide()
+	gun_pivot.add_child(laser_beam)
+
+	laser_dot = MeshInstance3D.new()
+	var ds := SphereMesh.new()
+	ds.radius = 0.022
+	ds.height = 0.044
+	laser_dot.mesh = ds
+	laser_dot.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	laser_dot.hide()
+	add_child(laser_dot)
+
+	flashlight_spot = SpotLight3D.new()
+	flashlight_spot.light_color = Color("fff5dc")
+	flashlight_spot.light_energy = 5.2
+	flashlight_spot.spot_range = 34.0
+	flashlight_spot.spot_angle = 32.0
+	flashlight_spot.spot_attenuation = 1.2
+	flashlight_spot.visible = false
+	gun_pivot.add_child(flashlight_spot)
+
 func _build_muzzle_flash():
 	flash = Node3D.new()
 	flash.name = "MuzzleFlashRig"
-	flash.position = Vector3(0, 0.158, -0.37)
+	flash.position = muzzle_tip_local
 	gun_pivot.add_child(flash)
 
 	var core_mat := StandardMaterial3D.new()
@@ -190,8 +195,8 @@ func _build_muzzle_flash():
 
 	var core := MeshInstance3D.new()
 	var sph := SphereMesh.new()
-	sph.radius = 0.018
-	sph.height = 0.088
+	sph.radius = 0.020
+	sph.height = 0.095
 	core.mesh = sph
 	core.rotation.x = PI * 0.5
 	core.material_override = core_mat
@@ -201,57 +206,38 @@ func _build_muzzle_flash():
 	for rot_z in [0.0, PI * 0.333, PI * 0.666]:
 		var fin := MeshInstance3D.new()
 		var q := BoxMesh.new()
-		q.size = Vector3(0.095, 0.012, 0.032)
+		q.size = Vector3(0.105, 0.013, 0.036)
 		fin.mesh = q
 		fin.rotation.z = rot_z
-		fin.position = Vector3(0.0, 0.0, -0.018)
+		fin.position = Vector3(0.0, 0.0, -0.020)
 		fin.material_override = fin_mat
 		fin.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		flash.add_child(fin)
+
+	# Dual-chamber muzzle brake / compensator side gas jets!
+	side_flash_jets = Node3D.new()
+	flash.add_child(side_flash_jets)
+	for sgn in [-1.0, 1.0]:
+		var jet := MeshInstance3D.new()
+		var jc := CylinderMesh.new()
+		jc.top_radius = 0.018
+		jc.bottom_radius = 0.004
+		jc.height = 0.095
+		jet.mesh = jc
+		jet.rotation.z = sgn * -PI * 0.5
+		jet.position = Vector3(sgn * 0.052, 0.0, 0.018)
+		jet.material_override = fin_mat
+		jet.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		side_flash_jets.add_child(jet)
+	side_flash_jets.hide()
 	flash.hide()
 
 	light = OmniLight3D.new()
 	light.position = flash.position
-	light.omni_range = 3.8
+	light.omni_range = 4.4
 	light.light_color = Color("ffd28a")
 	light.light_energy = 0.0
 	gun_pivot.add_child(light)
-
-func _build_attachments():
-	attachments_root = Node3D.new()
-	attachments_root.name = "AttachmentsRoot"
-	gun_pivot.add_child(attachments_root)
-	var path := "res://assets/slice/rifle_attachments.glb"
-	if not ResourceLoader.exists(path):
-		return
-	if not game.scene_cache.has(path):
-		game.scene_cache[path] = load(path)
-	var inst: Node3D = game.scene_cache[path].instantiate()
-	attachments_root.add_child(inst)
-	for key in ["att_scope_2x", "att_suppressor", "att_compensator", "att_angled_grip"]:
-		var node = inst.find_child(key, true, false)
-		if is_instance_valid(node):
-			for mi in ([node] + node.find_children("*", "MeshInstance3D", true, false)):
-				if mi is MeshInstance3D:
-					var mesh_i := mi as MeshInstance3D
-					mesh_i.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-					if mesh_i.mesh != null:
-						for s_idx in mesh_i.mesh.get_surface_count():
-							var smat: Material = mesh_i.mesh.surface_get_material(s_idx)
-							if smat != null and smat.resource_name.begins_with("Mat_OpticGlass"):
-								var glass_ov := StandardMaterial3D.new()
-								glass_ov.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-								glass_ov.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
-								glass_ov.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-								glass_ov.albedo_color = Color(0.10, 0.34, 0.30, 0.05)
-								mesh_i.set_surface_override_material(s_idx, glass_ov)
-							elif smat is BaseMaterial3D:
-								var mdup := (smat as BaseMaterial3D).duplicate() as BaseMaterial3D
-								mdup.metallic = maxf(mdup.metallic, 0.65)
-								mdup.roughness = minf(mdup.roughness, 0.34)
-								mesh_i.set_surface_override_material(s_idx, mdup)
-			node.hide()
-			att_nodes[key] = node
 
 func _build_charm_mount():
 	# v0.8.5 Rear upper-receiver side mount directly below the left flank of the optic (on the tan receiver flank
@@ -592,67 +578,183 @@ func _setup_knife_attachment():
 						mi.set_surface_override_material(s_idx, kdup)
 		knife_root.hide()
 
+func get_muzzle_world_position() -> Vector3:
+	if is_instance_valid(flash) and flash.is_inside_tree():
+		return flash.global_position
+	return global_position
+
+func set_tactical_enabled(on: bool):
+	tactical_enabled = on
+	_sync_tactical_nodes()
+
+func trigger_inspect():
+	if weapon_slot == 1:
+		return
+	inspect_left = INSPECT_DURATION
+
+func set_empty_lockback(locked: bool):
+	empty_lockback = locked
+
+func set_scope_hidden(hidden: bool):
+	scope_hidden = hidden
+	if is_instance_valid(gun_pivot):
+		gun_pivot.visible = not hidden
+
+func _sync_tactical_nodes():
+	var is_gun := (weapon_slot == 0 or weapon_slot == 2) and not scope_hidden
+	var show_l := is_gun and tactical_enabled and laser_color_cur.a > 0.1
+	if is_instance_valid(laser_beam):
+		laser_beam.visible = show_l
+	if is_instance_valid(laser_dot) and not show_l:
+		laser_dot.hide()
+	if is_instance_valid(flashlight_spot):
+		flashlight_spot.visible = is_gun and tactical_enabled and has_flashlight_cur
+
 func refresh_loadout():
-	var optic_id: String = game.rules.active_optic()
-	var muzzle_id: String = game.rules.active_muzzle()
-	var grip_id: String = game.rules.active_grip()
+	var w_slot_q := 2 if weapon_slot == 2 else 0
+	var wid: String = game.rules.active_weapon_id(w_slot_q)
+	var loadout: Dictionary = game.rules.active_weapon_loadout(w_slot_q)
+	current_weapon_id = wid
 
-	if att_nodes.has("att_scope_2x"):
-		att_nodes["att_scope_2x"].visible = optic_id == "scope_2x"
-	if att_nodes.has("att_suppressor"):
-		att_nodes["att_suppressor"].visible = muzzle_id == "suppressor"
-	if att_nodes.has("att_compensator"):
-		att_nodes["att_compensator"].visible = muzzle_id == "compensator"
-	if att_nodes.has("att_angled_grip"):
-		att_nodes["att_angled_grip"].visible = grip_id == "angled_grip"
+	for c in weapon_mount.get_children():
+		c.queue_free()
+	rifle_meshes.clear()
+	att_nodes.clear()
 
+	current_handles = WeaponVisuals.build_modular_weapon(wid, loadout, false, "")
+	current_weapon_stats = current_handles["stats"]
+	var wroot: Node3D = current_handles["root"]
+	weapon_mount.add_child(wroot)
+
+	for mi in current_handles["meshes"]:
+		rifle_meshes.append(mi)
+
+	bolt_carrier = current_handles.get("bolt", null)
+	if is_instance_valid(bolt_carrier):
+		bolt_base_pos = bolt_carrier.position
+	magazine = current_handles.get("magazine", null)
+	if is_instance_valid(magazine):
+		mag_base_pos = magazine.position
+
+	muzzle_tip_local = current_handles.get("muzzle_tip", Vector3(0.0, 0.158, -0.375))
+	var socks: Dictionary = current_handles.get("sockets", {})
+	var ej_n: Node3D = socks.get("eject", null)
+	if is_instance_valid(ej_n):
+		eject_local = ej_n.position
+
+	# Populate legacy att_nodes aliases so existing QA assertions (economy.gd) stay 100% valid!
+	var built_atts: Dictionary = current_handles.get("attachments", {})
+	var optic_id: String = str(loadout.get("optic", "optic_iron"))
+	var muzzle_id: String = str(loadout.get("muzzle", "muzzle_std"))
+	var grip_id: String = str(loadout.get("grip", "grip_none"))
+
+	for legacy_key in ["att_scope_2x", "att_suppressor", "att_compensator", "att_angled_grip"]:
+		var dummy := Node3D.new()
+		dummy.name = "Alias_" + legacy_key
+		dummy.visible = false
+		weapon_mount.add_child(dummy)
+		att_nodes[legacy_key] = dummy
+	if optic_id == "optic_prism_2x" and built_atts.has("optic"):
+		att_nodes["att_scope_2x"] = built_atts["optic"]
+	if muzzle_id == "muzzle_suppressor" and built_atts.has("muzzle"):
+		att_nodes["att_suppressor"] = built_atts["muzzle"]
+	if muzzle_id == "muzzle_comp" and built_atts.has("muzzle"):
+		att_nodes["att_compensator"] = built_atts["muzzle"]
+	if grip_id == "grip_angled" and built_atts.has("grip"):
+		att_nodes["att_angled_grip"] = built_atts["grip"]
+
+	# Hide old procedural box reflex housing (real 3D optics sit on Socket_Optic now!)
 	if is_instance_valid(optic_housing):
-		optic_housing.visible = optic_id != "scope_2x"
+		optic_housing.visible = false
+	var op_sock: Node3D = socks.get("optic", null)
+	if is_instance_valid(optic_root) and is_instance_valid(op_sock):
+		optic_root.position = op_sock.position
 	if is_instance_valid(reticle_dot):
-		var col := Color("4effc4") if optic_id == "scope_2x" else (Color("5cffd6") if optic_id == "red_dot" else Color("ff5964"))
-		reticle_dot.material_override = game._material(col, true)
-	if is_instance_valid(flash):
-		if muzzle_id == "suppressor":
-			flash.position = Vector3(0, 0.158, -0.505)
-			flash.scale = Vector3(0.32, 0.38, 0.32)
-		elif muzzle_id == "compensator":
-			flash.position = Vector3(0, 0.158, -0.415)
-			flash.scale = Vector3(0.72, 0.72, 0.72)
-		else:
-			flash.position = Vector3(0, 0.158, -0.37)
-			flash.scale = Vector3.ONE
-		if is_instance_valid(light):
-			light.position = flash.position
+		var show_dot := optic_id in ["optic_red_dot", "optic_holo", "optic_prism_2x"]
+		reticle_dot.visible = show_dot
+		var rcol := Color("4effc4") if optic_id == "optic_prism_2x" else (Color("5cffd6") if optic_id == "optic_red_dot" else Color("ff5c66"))
+		reticle_dot.material_override = game._material(rcol, true)
 
+	# Sync Muzzle Flash & Light position/scale with real barrel + muzzle device length
+	if is_instance_valid(flash):
+		flash.position = muzzle_tip_local
+		var fsc := float(current_weapon_stats.get("flash_scale", 1.0))
+		flash.scale = Vector3.ONE * fsc
+		if is_instance_valid(side_flash_jets):
+			side_flash_jets.visible = bool(current_weapon_stats.get("side_jets", false))
+	if is_instance_valid(light):
+		light.position = muzzle_tip_local
+
+	# Sync 3D Tactical Laser & Flashlight emitters
+	laser_color_cur = current_weapon_stats.get("laser_color", Color(0, 0, 0, 0))
+	has_flashlight_cur = bool(current_weapon_stats.get("has_flashlight", false))
+	var tac_sock: Node3D = socks.get("tactical", null)
+	var tac_pos: Vector3 = tac_sock.position if is_instance_valid(tac_sock) else Vector3(0.024, 0.158, -0.22)
+	if is_instance_valid(laser_beam) and laser_color_cur.a > 0.1:
+		var lm := StandardMaterial3D.new()
+		lm.albedo_color = Color(laser_color_cur.r, laser_color_cur.g, laser_color_cur.b, 0.62)
+		lm.emission_enabled = true
+		lm.emission = laser_color_cur
+		lm.emission_energy_multiplier = 3.8
+		lm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		lm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		laser_beam.material_override = lm
+		var dm := StandardMaterial3D.new()
+		dm.albedo_color = laser_color_cur
+		dm.emission_enabled = true
+		dm.emission = laser_color_cur
+		dm.emission_energy_multiplier = 5.5
+		dm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		laser_dot.material_override = dm
+	if is_instance_valid(flashlight_spot):
+		flashlight_spot.position = tac_pos + Vector3(0.014, 0.0, -0.05)
+
+	# Sync Achievement Charm anchor to weapon's Socket_Charm (strictly clear of hands on rear left flank)
+	var ch_sock: Node3D = socks.get("charm", null)
+	if is_instance_valid(charm_anchor) and is_instance_valid(ch_sock):
+		var cp: Vector3 = ch_sock.position
+		charm_anchor.position = Vector3(minf(cp.x, -0.022), cp.y, maxf(cp.z, 0.088))
 	var desired_charm := str(game.rules.profile.get("equipped_charm", ""))
 	if desired_charm != equipped_charm_id:
 		_rebuild_charm_mesh(desired_charm)
-	if is_instance_valid(charm_anchor):
-		charm_anchor.visible = weapon_slot == 0 and equipped_charm_id != ""
 
-func set_weapon_slot(slot: int):
-	weapon_slot = clampi(slot, 0, 1)
-	var is_rifle := weapon_slot == 0
+	var is_gun := (weapon_slot == 0 or weapon_slot == 2)
 	for mi in rifle_meshes:
 		if is_instance_valid(mi):
-			mi.visible = is_rifle
-	if is_instance_valid(optic_root):
-		optic_root.visible = is_rifle
-	if is_instance_valid(attachments_root):
-		attachments_root.visible = is_rifle
+			mi.visible = is_gun
 	if is_instance_valid(charm_anchor):
-		charm_anchor.visible = is_rifle and equipped_charm_id != ""
+		charm_anchor.visible = is_gun and equipped_charm_id != ""
+	_sync_tactical_nodes()
+
+func set_weapon_slot(slot: int):
+	var next_slot := clampi(slot, 0, 2)
+	var changed_firearm := (next_slot != weapon_slot) and (next_slot == 0 or next_slot == 2)
+	weapon_slot = next_slot
+	if changed_firearm:
+		refresh_loadout()
+	var is_gun := (weapon_slot == 0 or weapon_slot == 2)
+	for mi in rifle_meshes:
+		if is_instance_valid(mi):
+			mi.visible = is_gun
+	if is_instance_valid(optic_root):
+		optic_root.visible = is_gun
+	if is_instance_valid(attachments_root):
+		attachments_root.visible = is_gun
+	if is_instance_valid(charm_anchor):
+		charm_anchor.visible = is_gun and equipped_charm_id != ""
 	if is_instance_valid(knife_root):
-		knife_root.visible = not is_rifle
-	if is_instance_valid(slash_arc) and is_rifle:
+		knife_root.visible = (weapon_slot == 1)
+	if is_instance_valid(slash_arc) and is_gun:
 		slash_arc.hide()
-	if not is_rifle:
+	if not is_gun:
 		shot_left = 0.0
+		inspect_left = 0.0
 		if is_instance_valid(flash):
 			flash.hide()
 		if is_instance_valid(light):
 			light.light_energy = 0.0
-	_apply_arm_pose(aim_blend if is_rifle else 0.0, 0.0, 0.0)
+	_sync_tactical_nodes()
+	_apply_arm_pose(aim_blend if is_gun else 0.0, 0.0, 0.0)
 
 func trigger_knife_slash(combo_idx: int = 0):
 	slash_combo = combo_idx % 2
@@ -723,7 +825,7 @@ func _setup_skinned_arms(has_skin: bool):
 	if not game.scene_cache.has(path):
 		game.scene_cache[path] = load(path)
 	arms_root = game.scene_cache[path].instantiate()
-	rifle.add_child(arms_root)
+	arms_anchor.add_child(arms_root)
 
 	var skels = arms_root.find_children("*", "Skeleton3D", true, false)
 	if skels.size() > 0:
@@ -839,7 +941,7 @@ func _apply_arm_pose(ads_w: float, dip: float, fire_w: float):
 		arms_skeleton.set_bone_pose_position(bidx, entry["pos"])
 		arms_skeleton.set_bone_pose_rotation(bidx, entry["rot"])
 
-	if weapon_slot == 0 and fire_w > 0.001 and pose_cache.has("pose_fire"):
+	if (weapon_slot == 0 or weapon_slot == 2) and fire_w > 0.001 and pose_cache.has("pose_fire"):
 		var fire_map: Dictionary = pose_cache["pose_fire"]
 		for bidx in right_index_bones:
 			if final_map.has(bidx) and fire_map.has(bidx):
@@ -849,7 +951,7 @@ func _apply_arm_pose(ads_w: float, dip: float, fire_w: float):
 
 	if left_hand_bone >= 0 and is_instance_valid(left_hand_pivot):
 		var hand_in_skel := arms_skeleton.get_bone_global_pose(left_hand_bone).origin
-		left_hand_pivot.position = gun_pivot.transform * (rifle.transform * (arms_skeleton.transform * hand_in_skel))
+		left_hand_pivot.position = gun_pivot.transform * (arms_anchor.transform * (arms_skeleton.transform * hand_in_skel))
 
 func _build_reflex_optic():
 	# Parented directly under gun_pivot -> rigidly locked to Picatinny rail during reload & recoil!
@@ -966,36 +1068,117 @@ void fragment() {
 func _eject_brass_shell():
 	if DisplayServer.get_name() == "headless":
 		return
+	var stype := str(current_weapon_stats.get("shell_type", "brass_rifle"))
 	var casing := MeshInstance3D.new()
 	var cm := CylinderMesh.new()
-	cm.top_radius = 0.0032
-	cm.bottom_radius = 0.0038
-	cm.height = 0.019
+	if stype == "hull_12g":
+		cm.top_radius = 0.0072
+		cm.bottom_radius = 0.0076
+		cm.height = 0.036
+		casing.material_override = hull_12g_mat
+	elif stype == "brass_smg":
+		cm.top_radius = 0.0032
+		cm.bottom_radius = 0.0034
+		cm.height = 0.013
+		casing.material_override = shell_mat
+	else:
+		cm.top_radius = 0.0034
+		cm.bottom_radius = 0.0040
+		cm.height = 0.022
+		casing.material_override = shell_mat
 	cm.radial_segments = 6
 	casing.mesh = cm
-	casing.material_override = shell_mat
 	casing.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	casing.position = Vector3(0.026, 0.168, -0.025)
+	casing.position = eject_local + Vector3(0.010, 0.004, 0.0)
 	casing.rotation = Vector3(0.3, 0.2, 1.2)
 	add_child(casing)
 	shell_casings.append({
 		"node": casing,
-		"vel": Vector3(randf_range(0.62, 0.96), randf_range(0.42, 0.72), randf_range(0.16, 0.36)),
-		"spin": Vector3(randf_range(16.0, 26.0), randf_range(-18.0, 18.0), randf_range(18.0, 32.0)),
-		"left": 0.44,
+		"vel": Vector3(randf_range(0.68, 1.08), randf_range(0.45, 0.78), randf_range(0.14, 0.34)),
+		"spin": Vector3(randf_range(16.0, 28.0), randf_range(-20.0, 20.0), randf_range(18.0, 34.0)),
+		"left": 0.48,
+	})
+
+func _spawn_barrel_smoke():
+	if DisplayServer.get_name() == "headless":
+		return
+	var puff := MeshInstance3D.new()
+	var sm := SphereMesh.new()
+	sm.radius = 0.014
+	sm.height = 0.028
+	puff.mesh = sm
+	puff.material_override = smoke_mat
+	puff.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	puff.position = muzzle_tip_local + Vector3(randf_range(-0.006, 0.006), 0.006, -0.015)
+	gun_pivot.add_child(puff)
+	smoke_wisps.append({
+		"node": puff,
+		"vel": Vector3(randf_range(-0.04, 0.04), randf_range(0.22, 0.38), randf_range(-0.18, -0.05)),
+		"life": 0.42,
+		"max_life": 0.42,
 	})
 
 func shot():
 	shot_left = 0.055
 	bolt_kick = 1.0
-	var comp_mult := 0.68 if game.rules.active_muzzle() == "compensator" else 1.0
-	recoil_z = minf(0.042, recoil_z + 0.026 * comp_mult)
-	recoil_rot_x = minf(0.11, recoil_rot_x + 0.052 * comp_mult)
-	charm_vel.x += randf_range(-3.2, 3.2)
-	charm_vel.y += 8.8 * comp_mult
+	inspect_left = 0.0
+	barrel_heat = minf(1.0, barrel_heat + 0.28)
+	var rv := float(current_weapon_stats.get("recoil_v", 0.021))
+	var k_scale := clampf(rv / 0.021, 0.45, 2.2)
+	recoil_z = minf(0.058, recoil_z + 0.024 * k_scale)
+	recoil_rot_x = minf(0.15, recoil_rot_x + 0.046 * k_scale)
+	recoil_roll_z = clampf(recoil_roll_z + randf_range(-0.028, 0.028) * k_scale, -0.06, 0.06)
+	charm_vel.x += randf_range(-3.6, 3.6) * k_scale
+	charm_vel.y += 8.6 * k_scale
 	if is_instance_valid(flash):
 		flash.rotation.z = randf_range(0.0, TAU)
 	_eject_brass_shell()
+	_spawn_barrel_smoke()
+
+func _update_smoke(delta: float):
+	barrel_heat = maxf(0.0, barrel_heat - delta * 0.45)
+	for i in range(smoke_wisps.size() - 1, -1, -1):
+		var sw: Dictionary = smoke_wisps[i]
+		sw["life"] = float(sw["life"]) - delta
+		var nd: MeshInstance3D = sw["node"]
+		if float(sw["life"]) <= 0.0 or not is_instance_valid(nd):
+			if is_instance_valid(nd):
+				nd.queue_free()
+			smoke_wisps.remove_at(i)
+			continue
+		nd.position += (sw["vel"] as Vector3) * delta
+		var u := 1.0 - (float(sw["life"]) / maxf(0.01, float(sw["max_life"])))
+		nd.scale = Vector3.ONE * (0.8 + u * 3.2)
+
+func _update_live_laser():
+	if not is_instance_valid(laser_beam) or not laser_beam.visible:
+		if is_instance_valid(laser_dot):
+			laser_dot.hide()
+		return
+	if not is_inside_tree() or get_world_3d() == null:
+		return
+	var socks: Dictionary = current_handles.get("sockets", {})
+	var tac_sock: Node3D = socks.get("tactical", null)
+	var start_local := (tac_sock.position if is_instance_valid(tac_sock) else Vector3(0.024, 0.158, -0.22)) + Vector3(0.014, 0.002, -0.042)
+	var start_w := gun_pivot.to_global(start_local)
+	var fwd_w := -gun_pivot.global_transform.basis.z.normalized()
+	var end_w := start_w + fwd_w * 42.0
+	var excl := [game.player.get_rid()] if is_instance_valid(game) and is_instance_valid(game.player) else []
+	var q := PhysicsRayQueryParameters3D.create(start_w, end_w, 1 | 2 | 4, excl)
+	var hit := get_world_3d().direct_space_state.intersect_ray(q)
+	var dist := 42.0
+	if not hit.is_empty():
+		var hp: Vector3 = hit["position"]
+		dist = clampf(start_w.distance_to(hp), 0.15, 42.0)
+		if is_instance_valid(laser_dot):
+			laser_dot.global_position = hp - fwd_w * 0.02
+			laser_dot.show()
+	else:
+		if is_instance_valid(laser_dot):
+			laser_dot.hide()
+	laser_beam.position = start_local + Vector3(0.0, 0.0, -dist * 0.5)
+	laser_beam.rotation = Vector3(PI * 0.5, 0.0, 0.0)
+	laser_beam.scale = Vector3(1.0, dist, 1.0)
 
 func _update_shells(delta: float):
 	for i in range(shell_casings.size() - 1, -1, -1):
@@ -1039,20 +1222,24 @@ func animate(delta: float, reload_progress: float, moving: float, aimed: bool):
 	bolt_kick = maxf(0.0, bolt_kick - delta * 14.0)
 	recoil_z = lerpf(recoil_z, 0.0, minf(delta * 20.0, 1.0))
 	recoil_rot_x = lerpf(recoil_rot_x, 0.0, minf(delta * 18.0, 1.0))
+	recoil_roll_z = lerpf(recoil_roll_z, 0.0, minf(delta * 16.0, 1.0))
+	inspect_left = maxf(0.0, inspect_left - delta)
 	slash_left = maxf(0, slash_left - delta)
 	slam_left = maxf(0.0, slam_left - delta)
 	_update_shells(delta)
+	_update_smoke(delta)
 
-	var firing := shot_left > 0 and weapon_slot == 0
+	var is_gun := (weapon_slot == 0 or weapon_slot == 2)
+	var firing := shot_left > 0 and is_gun and not scope_hidden
 	if is_instance_valid(flash):
 		flash.visible = firing
-	var muzzle_id: String = game.rules.active_muzzle()
+	var is_sup := bool(current_weapon_stats.get("suppressed", false))
 	if is_instance_valid(light):
-		light.light_energy = (0.45 if muzzle_id == "suppressor" else 1.85) if firing else 0.0
-	aim_blend = move_toward(aim_blend, 1.0 if (aimed and weapon_slot == 0) else 0.0, delta * 10.0)
+		light.light_energy = (0.35 if is_sup else 2.05) if firing else 0.0
+	var ads_rate := 1.0 / maxf(0.08, float(current_weapon_stats.get("ads_time", 0.22)))
+	aim_blend = move_toward(aim_blend, 1.0 if (aimed and is_gun) else 0.0, delta * ads_rate * 2.2)
 
-	if weapon_slot == 0:
-		# reload_progress runs 1.0 -> 0.0 over RELOAD_SECONDS; u runs 0.0 -> 1.0 forward in time!
+	if is_gun:
 		var reloading := reload_progress > 0.001
 		var u := (1.0 - reload_progress) if reloading else 0.0
 		var dip := sin(reload_progress * PI)
@@ -1060,17 +1247,26 @@ func animate(delta: float, reload_progress: float, moving: float, aimed: bool):
 		if reloading and u > 0.74:
 			bolt_slap = sin(clampf((u - 0.74) / 0.24, 0.0, 1.0) * PI)
 
-		# Rotate ENTIRE gun_pivot rigidly (rifle + optics + attachments + flash + charm move as 1 solid unit!)
-		gun_pivot.rotation = Vector3(recoil_rot_x + dip * 0.075 - bolt_slap * 0.035, dip * 0.045, dip * -0.25)
-		gun_pivot.position = Vector3(0.0, -bolt_slap * 0.006, recoil_z)
+		# Smooth [Y] 3D Weapon Inspect showcase tilt!
+		var insp_rot := Vector3.ZERO
+		var insp_pos := Vector3.ZERO
+		if inspect_left > 0.0 and not aimed and not reloading:
+			var it := 1.0 - (inspect_left / INSPECT_DURATION)
+			var env := sin(clampf(it, 0.0, 1.0) * PI)
+			insp_rot = Vector3(env * 0.16, sin(it * TAU) * 0.56 * env, sin(it * PI * 2.0) * 0.34 * env)
+			insp_pos = Vector3(-0.075 * env, 0.032 * env, 0.055 * env)
 
-		# Reciprocating bolt carrier kicks backward on shot & cycles cleanly on final bolt-release phase!
+		gun_pivot.rotation = Vector3(recoil_rot_x + dip * 0.075 - bolt_slap * 0.035, dip * 0.045, dip * -0.25 + recoil_roll_z) + insp_rot
+		gun_pivot.position = Vector3(0.0, -bolt_slap * 0.006, recoil_z) + insp_pos
+
+		# Reciprocating bolt carrier kicks backward on shot & locks back cleanly when magazine is empty!
 		if is_instance_valid(bolt_carrier):
-			var b_travel := maxf(bolt_kick, bolt_slap) * 0.038
+			var lock_back := 0.92 if (empty_lockback and not reloading) else 0.0
+			var b_travel := maxf(maxf(bolt_kick, bolt_slap), lock_back) * 0.038
 			bolt_carrier.position = bolt_base_pos + Vector3(0.0, 0.0, b_travel)
 
-		# Realistic 3-phase magazine detach / swap / crisp seat
-		if is_instance_valid(magazine):
+		# Realistic 3-phase magazine detach / swap / crisp seat (skip detach on tube-fed shotgun!)
+		if is_instance_valid(magazine) and not bool(current_weapon_stats.get("shell_by_shell", false)):
 			var mag_out := 0.0
 			if reloading:
 				if u < 0.30:
@@ -1081,16 +1277,17 @@ func animate(delta: float, reload_progress: float, moving: float, aimed: bool):
 					mag_out = 1.0 - smoothstep(0.56, 0.74, u)
 				else:
 					mag_out = 0.0
-			magazine.position = Vector3(0.0, -mag_out * 0.17, mag_out * 0.065)
-			magazine.rotation.x = -mag_out * 0.15
+			magazine.position = mag_base_pos + Vector3(0.0, -mag_out * 0.16, mag_out * 0.055)
+			magazine.rotation.x = -mag_out * 0.14
 
 		var fire_w := clampf(shot_left / 0.055, 0.0, 1.0)
 		_apply_arm_pose(aim_blend, dip, fire_w)
 		_update_charm_physics(delta, moving, dip)
+		_update_live_laser()
 
-		# Subtle organic breathing sway + movement figure-8 bob (damped when ADS)
-		var breath_x := sin(elapsed * 1.45) * (0.00035 if aimed else 0.0011)
-		var breath_y := cos(elapsed * 2.15) * (0.00035 if aimed else 0.0012)
+		var sway_m := float(current_weapon_stats.get("sway_amp", 0.0022)) / 0.0022
+		var breath_x := sin(elapsed * 1.45) * (0.00035 if aimed else 0.0011) * sway_m
+		var breath_y := cos(elapsed * 2.15) * (0.00035 if aimed else 0.0012) * sway_m
 		position.x = sin(elapsed * 7.5) * moving * (0.0006 if aimed else 0.0036) + breath_x
 		position.y = absf(sin(elapsed * 7.5)) * moving * (0.0005 if aimed else 0.0026) + breath_y
 		position.z = 0.0

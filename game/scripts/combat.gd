@@ -710,7 +710,9 @@ func get_zone_duplicate_words(z_idx: int) -> Array:
 func _build_wave_words(count: int) -> Array:
 	var seed_word := _pick_seed_word()
 	var words_list: Array = game._pick_smart_distractors(seed_word, count)
-	while words_list.size() < count:
+	var guard := 0
+	while words_list.size() < count and not game.words.is_empty() and guard < 120:
+		guard += 1
 		var extra: Dictionary = game.words[shot_rng.randi_range(0, game.words.size() - 1)]
 		var dup := false
 		for w in words_list:

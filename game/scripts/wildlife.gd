@@ -101,6 +101,12 @@ func set_active_map(map_id: String):
 	for df in desert_falcons:
 		if is_instance_valid(df.area):
 			df.area.collision_layer = HIT_LAYER if (is_ah and not (str(df.get("state", "fly")) in ["downed", "hidden"])) else 0
+	for ca in cz_animals:
+		if ca is Dictionary and ca.has("area") and is_instance_valid(ca.area):
+			ca.area.collision_layer = HIT_LAYER if (is_cz and not (str(ca.get("state", "swim")) in ["downed", "hidden"])) else 0
+	for ce in cz_egrets:
+		if ce is Dictionary and ce.has("area") and is_instance_valid(ce.area):
+			ce.area.collision_layer = HIT_LAYER if (is_cz and not (str(ce.get("state", "fly")) in ["downed", "hidden"])) else 0
 
 func set_map_enabled(on: bool):
 	set_active_map("yanshan" if on else "ahsarah")
@@ -1121,10 +1127,12 @@ func _step_creature(a: Dictionary, delta: float, ppos: Vector3):
 			_move_land_critter(a, delta, ppos)
 
 func _find_nearest_tree_trunk(from_pos: Vector3, max_dist: float = 22.0) -> Dictionary:
+	if active_map_id != "yanshan":
+		return {}
 	if not is_instance_valid(game.landscape) or not ("tree_trunks" in game.landscape):
 		return {}
 	var trunks: Array = game.landscape.tree_trunks
-	var radii: Array = game.landscape.tree_trunk_radii
+	var radii: Array = game.landscape.tree_trunk_radii if ("tree_trunk_radii" in game.landscape) else []
 	var best_d := max_dist
 	var best_idx := -1
 	for i in trunks.size():
@@ -1811,6 +1819,8 @@ func shockwave_knockdown_near(origin: Vector3, radius: float):
 				da.timer = 4.0
 				da.dir = Vector3(da.pos.x - origin.x, 0.0, da.pos.z - origin.z).normalized()
 		return
+	if active_map_id != "yanshan":
+		return
 	## v0.8.6 Skyfall Overlord landing shockwave startles & bowls over nearby ground wildlife!
 	for a in animals:
 		if a.state in ["downed", "hidden"]:
@@ -1831,6 +1841,8 @@ func on_gunshot_near(origin: Vector3, suppressed: bool):
 				var away := Vector3(da.pos.x - origin.x, 0.0, da.pos.z - origin.z)
 				da.dir = away.normalized() if away.length() > 0.1 else Vector3(1.0, 0.0, 0.0)
 		return
+	if active_map_id != "yanshan":
+		return
 	for a in animals:
 		if a.state in ["idle", "ambush"] and a.pos.distance_to(origin) <= alert_r:
 			_start_flee(a, origin)
@@ -1849,6 +1861,8 @@ func hit_bullet(collider) -> bool:
 			if d_idx >= 0 and d_idx < desert_animals.size():
 				_down_desert_animal(desert_animals[d_idx])
 				return true
+		return false
+	if active_map_id != "yanshan":
 		return false
 	if collider.has_meta("sky_egret_index"):
 		var s_idx := int(collider.get_meta("sky_egret_index"))

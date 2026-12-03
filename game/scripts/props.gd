@@ -1,10 +1,12 @@
 extends RefCounted
 ## Static world geometry: layer 1 blocks both the capsule and the shot ray.
 
-static func shape_body(parent: Node3D, shape: Shape3D, at: Vector3) -> StaticBody3D:
+static func shape_body(parent: Node3D, shape: Shape3D, at: Vector3, surface_mat: String = "") -> StaticBody3D:
 	var body = StaticBody3D.new()
 	body.collision_layer = 1
 	body.collision_mask = 0
+	if surface_mat != "":
+		body.set_meta("surface_mat", surface_mat)
 	parent.add_child(body)
 	body.position = at
 	var collider = CollisionShape3D.new()
@@ -44,7 +46,7 @@ static func mesh_collision(pivot: Node3D, profile: String):
 		var cylinder = CylinderShape3D.new()
 		cylinder.radius = radius
 		cylinder.height = bounds.size.y
-		shape_body(pivot, cylinder, Vector3(0, cylinder.height/2, 0))
+		shape_body(pivot, cylinder, Vector3(0, cylinder.height/2, 0), "wood")
 	elif profile == "convex":
 		var hull = ConvexPolygonShape3D.new()
 		hull.points = vertices

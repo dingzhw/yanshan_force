@@ -2,6 +2,7 @@ extends RefCounted
 
 const LearningStore = preload("res://scripts/learning_store.gd")
 const SrsScheduler = preload("res://scripts/srs_scheduler.gd")
+const WeaponCatalog = preload("res://scripts/weapon_catalog.gd")
 
 const EXTRACTION_SCORE = 420
 const CONFIDENTIAL_EXTRACTION_SCORE = 520
@@ -36,7 +37,7 @@ const CONFIDENTIAL_CRATE_BONUS = 0.12
 const SAFE_BOX_SLOTS = 2
 const MAX_DISPLAY_STAND = 4
 const MAX_RARITY = 7
-const PROFILE_SCHEMA_VERSION = 3
+const PROFILE_SCHEMA_VERSION = 4
 const DAILY_REVIEW_UNLOCK_CAP = 13
 
 const DEFAULT_SETTINGS = {
@@ -45,6 +46,7 @@ const DEFAULT_SETTINGS = {
 	"reduce_screen_shake": false,
 	"unlock_ahsarah_preview": false,
 	"unlock_rangers_preview": false,
+	"gunsmith_free_trial": true,
 	"default_third_person": false,
 	"last_nav_tab": "",
 	"sfx_volume": 1.0,
@@ -407,7 +409,7 @@ var loot_rng := RandomNumberGenerator.new()
 static func default_profile_dict() -> Dictionary:
 	return {
 		"schema_version": PROFILE_SCHEMA_VERSION,
-		"saved_by_version": "0.10.0_dev1",
+		"saved_by_version": "0.10.1",
 		"coins": 0,
 		"xp": 0,
 		"points": 0,
@@ -422,6 +424,12 @@ static func default_profile_dict() -> Dictionary:
 		"display_stand": [],
 		"owned": [],
 		"equipped": {"optic": "", "muzzle": "", "grip": ""},
+		"weapons_owned": WeaponCatalog.starter_weapons(),
+		"parts_owned": WeaponCatalog.starter_parts(),
+		"active_primary": "ys04_carbine",
+		"active_sidearm": "qsz92_pistol",
+		"weapon_loadouts": {},
+		"weapon_presets": {},
 		"extractions": 0,
 		"prologue_completed": false,
 		"prologue_best_seconds": 0,
@@ -452,10 +460,18 @@ var learning := LearningStore.new(profile)
 func _init():
 	loot_rng.randomize()
 
+var range_trial_mode := false
+var range_trial_weapon := ""
+var range_trial_loadout: Dictionary = {}
+
 func reset_profile_to_default():
 	profile = default_profile_dict()
 	learning = LearningStore.new(profile)
+	range_trial_mode = false
+	range_trial_weapon = ""
+	range_trial_loadout.clear()
 	ensure_equipped()
+	ensure_gunsmith()
 	ensure_map_profile()
 	ensure_ranger_profile()
 	ensure_lore_stats()
@@ -538,10 +554,9 @@ func unlock_map(map_id: String) -> bool:
 	profile["unlocked_maps"].append(map_id)
 	return true
 
-func magazine() -> int:
-	if "magazine2" in profile.owned:
-		return 20
-	return 14 if "magazine" in profile.owned else 8
+func magazine(slot_idx: int = 0) -> int:
+	var st: Dictionary = active_weapon_stats(slot_idx)
+	return int(st.get("mag_size", 10))
 
 func max_shield() -> int:
 	return 60 if "shield_core" in profile.owned else 30
@@ -587,6 +602,244 @@ func starter_stims() -> int:
 	var base := 2 if "tactical_belt" in profile.owned else 1
 	return base + (1 if (active_map == "chengzhuang" and is_extreme()) else 0)
 
+func ensure_gunsmith():
+	if not profile.has("weapons_owned") or not (profile["weapons_owned"] is Array):
+		profile["weapons_owned"] = WeaponCatalog.starter_weapons()
+	var w_own: Array = profile["weapons_owned"]
+	for sw in WeaponCatalog.starter_weapons():
+		if not (sw in w_own):
+			w_own.append(sw)
+
+	if not profile.has("parts_owned") or not (profile["parts_owned"] is Array):
+		profile["parts_owned"] = WeaponCatalog.starter_parts()
+	var p_own: Array = profile["parts_owned"]
+	for sp in WeaponCatalog.starter_parts():
+		if not (sp in p_own):
+			p_own.append(sp)
+
+	# Migrate legacy v3 owned upgrades into v4 modular parts seamlessly
+	for legacy_id in WeaponCatalog.LEGACY_TO_PART.keys():
+		if legacy_id in profile.owned:
+			var mapped: String = str(WeaponCatalog.LEGACY_TO_PART[legacy_id])
+			if not (mapped in p_own):
+				p_own.append(mapped)
+
+	var ap := str(profile.get("active_primary", "ys04_carbine"))
+	if not (ap in WeaponCatalog.PRIMARY_WEAPONS) or not (ap in w_own):
+		ap = "ys04_carbine"
+	profile["active_primary"] = ap
+	var asa := str(profile.get("active_sidearm", "qsz92_pistol"))
+	if not (asa in WeaponCatalog.SIDEARM_WEAPONS) or not (asa in w_own):
+		asa = "qsz92_pistol"
+	profile["active_sidearm"] = asa
+
+	if not profile.has("weapon_loadouts") or not (profile["weapon_loadouts"] is Dictionary):
+		profile["weapon_loadouts"] = {}
+	var wlds: Dictionary = profile["weapon_loadouts"]
+	for wid in WeaponCatalog.WEAPON_ORDER:
+		var raw_ld: Dictionary = wlds.get(wid, {}) if wlds.get(wid) is Dictionary else {}
+		var clean_ld: Dictionary = WeaponCatalog.sanitize_loadout(wid, raw_ld)
+		for slot in WeaponCatalog.SLOT_ORDER:
+			var pid: String = str(clean_ld.get(slot, ""))
+			if pid != "" and not (pid in p_own):
+				clean_ld[slot] = str(WeaponCatalog.default_loadout(wid).get(slot, ""))
+		wlds[wid] = clean_ld
+
+	# Ensure ys04_carbine respects legacy magazine / skin ownership if still at default
+	var ys_ld: Dictionary = wlds["ys04_carbine"]
+	if str(ys_ld.get("magazine", "mag_std")) == "mag_std":
+		if "magazine2" in profile.owned:
+			ys_ld["magazine"] = "mag_drum"
+		elif "magazine" in profile.owned:
+			ys_ld["magazine"] = "mag_ext"
+	if str(ys_ld.get("finish", "finish_gunmetal")) == "finish_gunmetal":
+		if "gilded_skin" in profile.owned:
+			ys_ld["finish"] = "finish_gilded"
+		elif "forest_skin" in profile.owned:
+			ys_ld["finish"] = "finish_forest"
+	if profile.has("equipped") and profile["equipped"] is Dictionary:
+		var eq_leg: Dictionary = profile["equipped"]
+		var slot_defaults := {"optic": "optic_iron", "muzzle": "muzzle_std", "grip": "grip_none"}
+		for slot in ["optic", "muzzle", "grip"]:
+			var leg_eq := str(eq_leg.get(slot, ""))
+			if leg_eq != "" and (leg_eq in profile.owned) and str(ys_ld.get(slot, "")) == slot_defaults[slot]:
+				var mapped_eq := str(WeaponCatalog.LEGACY_TO_PART.get(leg_eq, ""))
+				if mapped_eq != "":
+					ys_ld[slot] = mapped_eq
+
+	if not profile.has("weapon_presets") or not (profile["weapon_presets"] is Dictionary):
+		profile["weapon_presets"] = {}
+
+func _sync_legacy_slot_to_ys04(slot: String, legacy_id: String):
+	ensure_gunsmith()
+	var ys_ld: Dictionary = profile["weapon_loadouts"]["ys04_carbine"]
+	if legacy_id == "":
+		if slot == "optic":
+			ys_ld["optic"] = "optic_iron"
+		elif slot == "muzzle":
+			ys_ld["muzzle"] = "muzzle_std"
+		elif slot == "grip":
+			ys_ld["grip"] = "grip_none"
+		return
+	var mapped := str(WeaponCatalog.LEGACY_TO_PART.get(legacy_id, ""))
+	if mapped != "":
+		if not (mapped in profile["parts_owned"]):
+			profile["parts_owned"].append(mapped)
+		var mslot := str(WeaponCatalog.get_part(mapped).get("slot", ""))
+		if mslot != "":
+			ys_ld[mslot] = mapped
+
+func is_weapon_owned(wid: String) -> bool:
+	ensure_gunsmith()
+	return wid in profile["weapons_owned"]
+
+func is_part_owned(pid: String) -> bool:
+	ensure_gunsmith()
+	return pid in profile["parts_owned"]
+
+func is_gunsmith_free_trial() -> bool:
+	return bool(setting("gunsmith_free_trial", true))
+
+func buy_weapon(wid: String) -> bool:
+	if phase in ["active", "extracting"] or not WeaponCatalog.WEAPONS.has(wid):
+		return false
+	ensure_gunsmith()
+	if wid in profile["weapons_owned"]:
+		return false
+	var cost := int(WeaponCatalog.WEAPONS[wid].get("cost", 0))
+	if profile.coins < cost:
+		return false
+	profile.coins -= cost
+	profile["weapons_owned"].append(wid)
+	if str(WeaponCatalog.WEAPONS[wid].get("slot_type", "primary")) == "primary":
+		profile["active_primary"] = wid
+	return true
+
+func unlock_weapon_free(wid: String) -> bool:
+	if not WeaponCatalog.WEAPONS.has(wid):
+		return false
+	ensure_gunsmith()
+	if wid in profile["weapons_owned"]:
+		return false
+	profile["weapons_owned"].append(wid)
+	return true
+
+func buy_part(pid: String) -> bool:
+	if phase in ["active", "extracting"] or not WeaponCatalog.PARTS.has(pid):
+		return false
+	ensure_gunsmith()
+	if pid in profile["parts_owned"]:
+		return false
+	var p: Dictionary = WeaponCatalog.PARTS[pid]
+	var cost := int(p.get("cost", 0))
+	if profile.coins < cost:
+		return false
+	profile.coins -= cost
+	profile["parts_owned"].append(pid)
+	var leg := str(p.get("legacy_id", ""))
+	if leg != "" and ITEMS.has(leg) and not (leg in profile.owned):
+		profile.owned.append(leg)
+	return true
+
+func unlock_part_free(pid: String) -> bool:
+	if not WeaponCatalog.PARTS.has(pid):
+		return false
+	ensure_gunsmith()
+	if pid in profile["parts_owned"]:
+		return false
+	profile["parts_owned"].append(pid)
+	return true
+
+func set_active_primary(wid: String) -> bool:
+	if phase in ["active", "extracting"]:
+		return false
+	ensure_gunsmith()
+	if wid in WeaponCatalog.PRIMARY_WEAPONS and (wid in profile["weapons_owned"]):
+		profile["active_primary"] = wid
+		return true
+	return false
+
+func get_weapon_loadout(wid: String) -> Dictionary:
+	ensure_gunsmith()
+	var wlds: Dictionary = profile["weapon_loadouts"]
+	return WeaponCatalog.sanitize_loadout(wid, wlds.get(wid, {}))
+
+func set_weapon_part(wid: String, slot: String, pid: String, allow_unowned_trial: bool = false) -> bool:
+	if phase in ["active", "extracting"]:
+		return false
+	ensure_gunsmith()
+	if not WeaponCatalog.is_part_compatible(wid, pid):
+		return false
+	if not allow_unowned_trial and not (pid in profile["parts_owned"]):
+		return false
+	var ld: Dictionary = get_weapon_loadout(wid)
+	ld[slot] = pid
+	profile["weapon_loadouts"][wid] = ld
+	# Keep legacy equipped mirror synced for ys04_carbine
+	if wid == "ys04_carbine" and slot in ["optic", "muzzle", "grip"]:
+		var leg := str(WeaponCatalog.get_part(pid).get("legacy_id", ""))
+		ensure_equipped()
+		profile["equipped"][slot] = leg if (leg in profile.owned) else ""
+	return true
+
+func save_weapon_preset(wid: String, slot_idx: int, title: String = "") -> bool:
+	ensure_gunsmith()
+	if slot_idx < 0 or slot_idx > 2:
+		return false
+	var presets: Dictionary = profile["weapon_presets"]
+	if not presets.has(wid) or not (presets[wid] is Array):
+		presets[wid] = [{}, {}, {}]
+	var arr: Array = presets[wid]
+	while arr.size() < 3:
+		arr.append({})
+	arr[slot_idx] = {
+		"title": title if title != "" else ("预设 " + str(slot_idx + 1)),
+		"loadout": get_weapon_loadout(wid).duplicate(true),
+	}
+	return true
+
+func load_weapon_preset(wid: String, slot_idx: int) -> bool:
+	ensure_gunsmith()
+	var presets: Dictionary = profile["weapon_presets"]
+	if not presets.has(wid) or not (presets[wid] is Array):
+		return false
+	var arr: Array = presets[wid]
+	if slot_idx < 0 or slot_idx >= arr.size() or not (arr[slot_idx] is Dictionary):
+		return false
+	var ld = arr[slot_idx].get("loadout", {})
+	if not (ld is Dictionary) or ld.is_empty():
+		return false
+	var clean := WeaponCatalog.sanitize_loadout(wid, ld)
+	for slot in WeaponCatalog.SLOT_ORDER:
+		var pid := str(clean.get(slot, ""))
+		if pid in profile["parts_owned"]:
+			set_weapon_part(wid, slot, pid)
+	return true
+
+func active_weapon_id(slot_idx: int = 0) -> String:
+	ensure_gunsmith()
+	if range_trial_mode and slot_idx == 0 and range_trial_weapon != "":
+		return range_trial_weapon
+	if slot_idx == 2:
+		return str(profile.get("active_sidearm", "qsz92_pistol"))
+	return str(profile.get("active_primary", "ys04_carbine"))
+
+func active_weapon_loadout(slot_idx: int = 0) -> Dictionary:
+	var wid := active_weapon_id(slot_idx)
+	if range_trial_mode and slot_idx == 0 and not range_trial_loadout.is_empty():
+		return WeaponCatalog.sanitize_loadout(wid, range_trial_loadout)
+	return get_weapon_loadout(wid)
+
+func active_weapon_stats(slot_idx: int = 0) -> Dictionary:
+	var wid := active_weapon_id(slot_idx)
+	return WeaponCatalog.compute_stats(wid, active_weapon_loadout(slot_idx))
+
+func is_active_weapon_suppressed(slot_idx: int = 0) -> bool:
+	return bool(active_weapon_stats(slot_idx).get("suppressed", false))
+
+func active_noise_radius(slot_idx: int = 0) -> float:
+	return float(active_weapon_stats(slot_idx).get("noise_radius", 58.0))
+
 func ensure_equipped():
 	if not profile.has("equipped") or not (profile.equipped is Dictionary):
 		profile["equipped"] = {"optic": "", "muzzle": "", "grip": ""}
@@ -601,6 +854,7 @@ func ensure_equipped():
 			eq["optic"] = "scope_2x"
 		elif "red_dot" in profile.owned:
 			eq["optic"] = "red_dot"
+	ensure_gunsmith()
 
 func active_optic() -> String:
 	ensure_equipped()
@@ -620,10 +874,13 @@ func equip_attachment(slot: String, id: String) -> bool:
 	ensure_equipped()
 	if id == "":
 		profile["equipped"][slot] = ""
+		_sync_legacy_slot_to_ys04(slot, "")
 		return true
 	if not (id in profile.owned) or not ITEMS.has(id) or ITEMS[id].get("slot", "") != slot:
 		return false
-	profile["equipped"][slot] = "" if str(profile["equipped"].get(slot, "")) == id else id
+	var next_id := "" if str(profile["equipped"].get(slot, "")) == id else id
+	profile["equipped"][slot] = next_id
+	_sync_legacy_slot_to_ys04(slot, next_id)
 	return true
 
 func unlock_blueprint(id: String) -> bool:
@@ -634,6 +891,9 @@ func unlock_blueprint(id: String) -> bool:
 	if slot in ["optic", "muzzle", "grip"]:
 		ensure_equipped()
 		profile["equipped"][slot] = id
+		_sync_legacy_slot_to_ys04(slot, id)
+	else:
+		_sync_legacy_slot_to_ys04(slot, id)
 	return true
 
 func is_ranger_playable(ranger_id: String) -> bool:
@@ -1465,6 +1725,9 @@ func purchase(id: String) -> bool:
 		if slot in ["optic", "muzzle", "grip"]:
 			ensure_equipped()
 			profile["equipped"][slot] = id
+			_sync_legacy_slot_to_ys04(slot, id)
+		else:
+			_sync_legacy_slot_to_ys04(slot, id)
 	return true
 
 func bag_value() -> int:

@@ -20,9 +20,13 @@ const SrsScheduler = preload("res://scripts/srs_scheduler.gd")
 const Achievements = preload("res://scripts/achievements.gd")
 const Rangers = preload("res://scripts/rangers.gd")
 const PrologueScene = preload("res://scenes/prologue_chapter.tscn")
-const VERSION = "0.10.0_dev3"
+const VERSION = "0.10.1"
 const SAVE_SLOT_COUNT = 3
 const HudWidgets = preload("res://scripts/hud_widgets.gd")
+const WeaponCatalog = preload("res://scripts/weapon_catalog.gd")
+const Ballistics = preload("res://scripts/ballistics.gd")
+const GunsmithUI = preload("res://scripts/gunsmith_ui.gd")
+const ShootingRange = preload("res://scripts/shooting_range.gd")
 const LoreCodexUI = preload("res://scripts/lore_codex_ui.gd")
 const WarMap3D = preload("res://scripts/war_map_3d.gd")
 const SliceWorld = preload("res://scripts/slice_world.gd")
@@ -32,6 +36,7 @@ const JingtangEvents = preload("res://scripts/jingtang_events.gd")
 const SkySaintessBoss = preload("res://scripts/sky_saintess_boss.gd")
 const ChengzhuangWorld = preload("res://scripts/chengzhuang_world.gd")
 const ChengzhuangEvents = preload("res://scripts/chengzhuang_events.gd")
+const ChengzhuangVillagers = preload("res://scripts/chengzhuang_villagers.gd")
 const DragonBoss = preload("res://scripts/dragon_boss.gd")
 const MandelEvent = preload("res://scripts/mandel_event.gd")
 const WeaponView = preload("res://scripts/weapon.gd")
@@ -52,7 +57,18 @@ var jingtang_events
 var sky_saintess
 var chengzhuang_world
 var chengzhuang_events
+var chengzhuang_villagers
 var dragon_boss
+var ballistics
+var gunsmith_ui
+var shooting_range
+var weapon_sfx_cache := {}
+var scope_overlay: Control
+var scope_zoom_lbl: Label
+var scope_breath_bar: ColorRect
+var crosshair_arms: Array[ColorRect] = []
+var active_shot_id := 0
+var shot_answered_id := -1
 var font: Font
 var player
 var words = []
@@ -94,6 +110,7 @@ var last_cn_voice_group_line: Dictionary = {}
 var last_voice_backend: String = ""
 var last_voice_key: String = ""
 var tts_voice_id = ""
+var tts_speaking_active: bool = false
 var listening_mode = false
 var question_help_used := false
 var question_audio_assisted := false
@@ -147,6 +164,8 @@ var save_slot_info_label: Label
 var sidebar_slot_badge: Button
 var terminal_title_label: Label
 var radar_title_label: Label
+var minimap_panel: Control
+var weapon_mode_hud_lbl: Label
 var stance_widget
 var weapon_glyph
 var ammo_big_label: Label
@@ -313,9 +332,18 @@ func _ready():
 	chengzhuang_events = ChengzhuangEvents.new()
 	add_child(chengzhuang_events)
 	chengzhuang_events.setup(self)
+	chengzhuang_villagers = ChengzhuangVillagers.new()
+	add_child(chengzhuang_villagers)
+	chengzhuang_villagers.setup(self)
 	dragon_boss = DragonBoss.new()
 	add_child(dragon_boss)
 	dragon_boss.setup(self)
+	ballistics = Ballistics.new()
+	add_child(ballistics)
+	ballistics.setup(self)
+	shooting_range = ShootingRange.new()
+	add_child(shooting_range)
+	shooting_range.setup(self)
 	startup_ms["exploration_wildlife"] = Time.get_ticks_msec() - step_begin
 	step_begin = Time.get_ticks_msec()
 	world_loot = WorldLoot.new()
@@ -597,7 +625,9 @@ func speak_english(text: String) -> bool:
 		last_voice_backend = "ogg"
 		if qa_mode or DisplayServer.get_name() == "headless":
 			return true
-		DisplayServer.tts_stop()
+		if tts_speaking_active:
+			DisplayServer.tts_stop()
+			tts_speaking_active = false
 		if not is_instance_valid(voice_player):
 			voice_player = AudioStreamPlayer.new()
 			add_child(voice_player)
@@ -621,8 +651,10 @@ func speak_english(text: String) -> bool:
 	if is_instance_valid(voice_player):
 		voice_player.stop()
 	var clean := text.replace("...", " ").replace("…", " ").replace("’", "'").replace("‘", "'").strip_edges()
-	DisplayServer.tts_stop()
+	if tts_speaking_active:
+		DisplayServer.tts_stop()
 	DisplayServer.tts_speak(clean, tts_voice_id, clampi(roundi(90.0 * voice_gain), 0, 100), 1.0, 0.96)
+	tts_speaking_active = true
 	last_voice_backend = "tts"
 	return true
 
@@ -983,7 +1015,7 @@ func active_extraction_distance() -> float:
 	if not is_instance_valid(player):
 		return 9999.0
 	var best: float = player.position.distance_to(exit_position)
-	if is_chengzhuang_map() and is_instance_valid(chengzhuang_events) and chengzhuang_events.quest_lock_gate:
+	if is_chengzhuang_map() and is_instance_valid(chengzhuang_events) and (chengzhuang_events.lock_gate_puzzled or chengzhuang_events.quest_lock_gate):
 		best = minf(best, player.position.distance_to(ChengzhuangLayout.on_ground(ChengzhuangLayout.SHORTCUT_EXIT)))
 	return best
 
@@ -1072,6 +1104,8 @@ func switch_map(map_id: String, force_rebuild: bool = false) -> bool:
 		sky_saintess.reset_for_run()
 	if is_instance_valid(chengzhuang_events):
 		chengzhuang_events.set_map_enabled(target_id == "chengzhuang")
+	if is_instance_valid(chengzhuang_villagers):
+		chengzhuang_villagers.set_map_enabled(target_id == "chengzhuang")
 	if is_instance_valid(dragon_boss):
 		dragon_boss.set_map_enabled(target_id == "chengzhuang")
 	if is_instance_valid(rangers) and rangers.has_method("reposition_camp_npc"):
@@ -1177,6 +1211,139 @@ func _model(parent: Node3D, path: String, at: Vector3, height: float, angle = 0.
 	if physics != "":
 		Props.mesh_collision(pivot, physics)
 	return pivot
+
+func _build_dynamic_crosshair_and_scope(parent_hud: Control):
+	crosshair_arms.clear()
+	var arm_sizes := [Vector2(10, 2), Vector2(10, 2), Vector2(2, 10), Vector2(2, 10)]
+	for i in 4:
+		var cr := ColorRect.new()
+		cr.size = arm_sizes[i]
+		cr.color = Color(0.92, 0.99, 0.95, 0.88)
+		cr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		parent_hud.add_child(cr)
+		crosshair_arms.append(cr)
+
+	# High-magnification optical scope overlay (4x LPVO & 6x Sniper Scope!)
+	scope_overlay = Control.new()
+	scope_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	scope_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	parent_hud.add_child(scope_overlay)
+
+	# Crisp radial dark optical vignette shader around circular lens aperture
+	var vig := ColorRect.new()
+	vig.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	vig.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var sh := Shader.new()
+	sh.code = """shader_type canvas_item;
+void fragment() {
+	vec2 p = (UV - vec2(0.5)) * vec2(1280.0 / 720.0, 1.0);
+	float r = length(p);
+	float edge = smoothstep(0.415, 0.445, r);
+	float ring = (1.0 - smoothstep(0.405, 0.418, r)) * smoothstep(0.392, 0.405, r);
+	vec3 col = mix(vec3(0.02, 0.04, 0.05), vec3(0.18, 0.55, 0.48), ring * 0.5);
+	COLOR = vec4(col, clamp(edge * 0.985 + ring * 0.35, 0.0, 1.0));
+}
+"""
+	var smat := ShaderMaterial.new()
+	smat.shader = sh
+	vig.material = smat
+	scope_overlay.add_child(vig)
+
+	# Razor-sharp Mil-Dot Stadia Crosshair Lines
+	var hline := ColorRect.new()
+	hline.position = Vector2(360, 359)
+	hline.size = Vector2(560, 2)
+	hline.color = Color(0.06, 0.10, 0.12, 0.88)
+	hline.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	scope_overlay.add_child(hline)
+
+	var vline := ColorRect.new()
+	vline.position = Vector2(639, 80)
+	vline.size = Vector2(2, 560)
+	vline.color = Color(0.06, 0.10, 0.12, 0.88)
+	vline.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	scope_overlay.add_child(vline)
+
+	# Glowing illuminated emerald center dot & bullet-drop mildot hash marks
+	var cdot := ColorRect.new()
+	cdot.position = Vector2(638, 358)
+	cdot.size = Vector2(4, 4)
+	cdot.color = Color("5ef2c8")
+	cdot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	scope_overlay.add_child(cdot)
+
+	for step_i in range(1, 5):
+		var dy := step_i * 34
+		var tick := ColorRect.new()
+		tick.position = Vector2(632 - step_i * 2, 359 + dy)
+		tick.size = Vector2(16 + step_i * 4, 2)
+		tick.color = Color(0.28, 0.92, 0.74, 0.75)
+		tick.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		scope_overlay.add_child(tick)
+
+	scope_zoom_lbl = _text(scope_overlay, "6.0× · [滚轮/Alt] 变倍 · [Shift] 屏息稳枪", Vector2(460, 628), Vector2(360, 26), 14, MINT)
+	scope_zoom_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+
+	var b_bg := ColorRect.new()
+	b_bg.position = Vector2(560, 656)
+	b_bg.size = Vector2(160, 6)
+	b_bg.color = Color(0.10, 0.18, 0.20, 0.85)
+	b_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	scope_overlay.add_child(b_bg)
+	scope_breath_bar = ColorRect.new()
+	scope_breath_bar.position = Vector2(560, 656)
+	scope_breath_bar.size = Vector2(160, 6)
+	scope_breath_bar.color = MINT
+	scope_breath_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	scope_overlay.add_child(scope_breath_bar)
+	scope_overlay.hide()
+
+func start_shooting_range(weapon_id: String, loadout: Dictionary):
+	if not is_instance_valid(shooting_range):
+		return
+	if is_instance_valid(ballistics):
+		ballistics.clear_all()
+	menu.hide()
+	if is_instance_valid(gunsmith_ui):
+		gunsmith_ui.hide()
+	armory_panel.hide()
+	settings_panel.hide()
+	rules.range_trial_mode = true
+	rules.range_trial_weapon = weapon_id
+	rules.range_trial_loadout = loadout.duplicate(true)
+	rules.combat_mode = false
+	rules.phase = "active"
+	feedback_left = 0.0
+	if is_instance_valid(feedback_panel):
+		feedback_panel.hide()
+	_set_range_hud_clutter_visible(false)
+	hud.show()
+	shooting_range.start_range(weapon_id, loadout)
+	_sync_menu_world_rendering()
+
+func _set_range_hud_clutter_visible(show_base: bool):
+	for n in [question_panel, question_label, speak_badge, cloze_label, unit_label, minimap_panel, minimap, radar_title_label]:
+		if is_instance_valid(n):
+			n.visible = show_base
+
+func exit_shooting_range_to_gunsmith():
+	if is_instance_valid(shooting_range):
+		shooting_range.cleanup()
+	if is_instance_valid(ballistics):
+		ballistics.clear_all()
+	_set_range_hud_clutter_visible(true)
+	var back_wid: String = str(rules.range_trial_weapon) if str(rules.range_trial_weapon) != "" else str(rules.active_weapon_id(0))
+	rules.range_trial_mode = false
+	rules.phase = "camp"
+	paused = true
+	player.clear_movement_input()
+	player.active = false
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	hud.hide()
+	menu.show()
+	_sync_menu_world_rendering()
+	if is_instance_valid(gunsmith_ui):
+		gunsmith_ui.open_workbench(back_wid)
 
 func _build_world():
 	chengzhuang_world = null
@@ -1479,6 +1646,29 @@ func play_sfx(id: String, volume = -13):
 	sound.finished.connect(sound.queue_free)
 	sound.play()
 
+func play_weapon_sfx(id: String, volume: float = -6.0, pitch_jitter: float = 0.0):
+	if DisplayServer.get_name() == "headless":
+		return
+	var gain: float = float(rules.setting("sfx_volume", 1.0))
+	if gain <= 0.005:
+		return
+	var path := "res://assets/sfx/weapons/" + id + ".wav"
+	if not ResourceLoader.exists(path):
+		path = "res://assets/sfx/weapons/" + id + ".ogg"
+	if not ResourceLoader.exists(path):
+		play_sfx(id, volume)
+		return
+	if not weapon_sfx_cache.has(path):
+		weapon_sfx_cache[path] = load(path)
+	var sound := AudioStreamPlayer.new()
+	sound.stream = weapon_sfx_cache[path]
+	sound.volume_db = volume + linear_to_db(gain)
+	if pitch_jitter > 0.001:
+		sound.pitch_scale = randf_range(1.0 - pitch_jitter, 1.0 + pitch_jitter)
+	add_child(sound)
+	sound.finished.connect(sound.queue_free)
+	sound.play()
+
 func _exit_tree():
 	if DisplayServer.get_name() != "headless":
 		DisplayServer.tts_stop()
@@ -1666,7 +1856,7 @@ func _build_ui():
 	threat_banner.hide()
 
 	# ZONE 3: Top-Right Compact Translucent Radar Minimap
-	_panel(hud, Rect2(1112, 12, 154, 154), Color(0.035, 0.075, 0.095, 0.54), Color(0.48, 0.82, 0.68, 0.30))
+	minimap_panel = _panel(hud, Rect2(1112, 12, 154, 154), Color(0.035, 0.075, 0.095, 0.54), Color(0.48, 0.82, 0.68, 0.30))
 	var map = MapWidget.new()
 	map.game = self
 	map.position = Vector2(1114, 14)
@@ -1719,6 +1909,9 @@ func _build_ui():
 
 	# ZONE 4B: Bottom-Right Minimal Weapon Counter + 4 Vector Tactical Icon Tiles ([H][G][T][V])
 	_panel(hud, Rect2(1012, 608, 254, 98), Color(0.035, 0.075, 0.095, 0.54), Color(0.48, 0.82, 0.68, 0.28))
+	weapon_mode_hud_lbl = _text(hud, "[1] YS-04 · 全自动", Vector2(1012, 586), Vector2(254, 20), 12, Color("9ef5dc"))
+	weapon_mode_hud_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	weapon_mode_hud_lbl.clip_text = true
 	weapon_glyph = HudWidgets.WeaponGlyph.new()
 	weapon_glyph.position = Vector2(1022, 616)
 	weapon_glyph.size = Vector2(56, 28)
@@ -1807,6 +2000,7 @@ func _build_ui():
 
 	crosshair_label = _text(hud, "+", Vector2(622, 338), Vector2(36, 42), 26, Color(0.92, 0.98, 0.94, 0.85))
 	crosshair_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_build_dynamic_crosshair_and_scope(hud)
 
 	hitmarker_label = _text(hud, "×", Vector2(616, 332), Vector2(48, 48), 34, MINT)
 	hitmarker_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -1968,12 +2162,14 @@ func _build_ui():
 	warehouse_button.add_theme_font_size_override("font_size", 12)
 	_style_mech_button(warehouse_button, Color("1e1c14"), Color("4a4228"), Color("ffe8a8"), Color("f0b844"), 3)
 
-	var armory_btn: Button = _button(sidebar, "军械改装", Rect2(136, 450, 118, 32), func():
+	var armory_btn: Button = _button(sidebar, "⚙ 3D改枪台", Rect2(136, 450, 118, 32), func():
 		settings_panel.hide()
-		armory_panel.visible = not armory_panel.visible
+		armory_panel.hide()
+		if is_instance_valid(gunsmith_ui):
+			gunsmith_ui.open_workbench()
 	)
 	armory_btn.add_theme_font_size_override("font_size", 12)
-	_style_mech_button(armory_btn, Color("131f28"), Color("324c5c"), Color("d8eef6"), Color("6ea6bd"), 3)
+	_style_mech_button(armory_btn, Color("102c28"), Color("389882"), Color("e8fff6"), Color("46f2bc"), 3, true)
 
 	compendium_button = _button(sidebar, "奇珍·成就", Rect2(12, 488, 118, 32), func():
 		if is_instance_valid(loot_ui):
@@ -1984,7 +2180,14 @@ func _build_ui():
 	compendium_button.add_theme_font_size_override("font_size", 12)
 	_style_mech_button(compendium_button, Color("131f28"), Color("324c5c"), Color("d8eef6"), Color("6ea6bd"), 3)
 
-	review_button = _button(sidebar, "本局错词", Rect2(136, 488, 118, 32), _show_review)
+	var supply_btn: Button = _button(sidebar, "战备补给", Rect2(136, 488, 118, 32), func():
+		settings_panel.hide()
+		armory_panel.visible = not armory_panel.visible
+	)
+	supply_btn.add_theme_font_size_override("font_size", 12)
+	_style_mech_button(supply_btn, Color("131f28"), Color("324c5c"), Color("d8eef6"), Color("6ea6bd"), 3)
+
+	review_button = _button(sidebar, "本局错词", Rect2(12, 344, 242, 28), _show_review)
 	review_button.add_theme_font_size_override("font_size", 12)
 	_style_mech_button(review_button, Color("241818"), Color("5a3636"), Color("ffd4d4"), Color("e86464"), 3)
 	review_button.hide()
@@ -2352,6 +2555,10 @@ func _build_ui():
 		btn.add_theme_font_size_override("font_size", 12)
 		shop_buttons[id] = btn
 	armory_panel.hide()
+
+	gunsmith_ui = GunsmithUI.new()
+	gunsmith_ui.game = self
+	ui.add_child(gunsmith_ui)
 
 	# Review Overlay
 	review_overlay = Control.new()
@@ -3047,6 +3254,13 @@ func start_action(as_combat = false, op_tier: String = "normal"):
 		confidential_warden_slain_this_run = false
 		if is_instance_valid(landscape) and landscape.has_method("refresh_dimensional_rift_visual"):
 			landscape.refresh_dimensional_rift_visual(false, rules.is_ahsarah_permanently_unlocked())
+		if is_instance_valid(shooting_range) and shooting_range.active:
+			shooting_range.cleanup()
+		if is_instance_valid(ballistics):
+			ballistics.clear_all()
+		rules.range_trial_mode = false
+		rules.range_trial_weapon = ""
+		rules.range_trial_loadout.clear()
 		rules.start_run(eff_combat, op_tier)
 		if is_instance_valid(prologue) and not is_prologue_req:
 			prologue.set_active(false)
@@ -3063,6 +3277,8 @@ func start_action(as_combat = false, op_tier: String = "normal"):
 			sky_saintess.reset_for_run()
 		if is_instance_valid(chengzhuang_events):
 			chengzhuang_events.reset_for_run()
+		if is_instance_valid(chengzhuang_villagers):
+			chengzhuang_villagers.reset_for_run()
 		if is_instance_valid(dragon_boss):
 			dragon_boss.reset_for_run(is_chengzhuang_map())
 		if eff_combat and is_ahsarah_map() and is_instance_valid(achievements):
@@ -3125,12 +3341,20 @@ func start_action(as_combat = false, op_tier: String = "normal"):
 		player.reset_stance()
 		player.yaw = 0.0
 		player.pitch = 0.0
-		player.ammo = rules.magazine()
+		player.ammo = rules.magazine(0)
+		player.ammo_sidearm = rules.magazine(2)
 		player.reserve_ammo = rules.starter_reserve_ammo()
 		player.reload_left = 0.0
 		player.cooldown = 0.0
 		player.knife_cooldown = 0.0
 		player.recoil = 0.0
+		player.recoil_pitch_cur = 0.0
+		player.recoil_yaw_cur = 0.0
+		player.bloom_spread = 0.0
+		player.fire_held = false
+		player.burst_remaining = 0
+		var p_st: Dictionary = rules.active_weapon_stats(0)
+		player.fire_mode = str(p_st.get("default_mode", "auto"))
 		ammo_respawn_timers.clear()
 		var ammo_crate_idx := 0
 		for node in pickup_nodes:
@@ -3411,72 +3635,92 @@ func fire(camera: Camera3D):
 	if rules.phase != "active" or paused:
 		return
 	rules.shots += 1
-	var shooting_field = combat.in_field() and (combat.zone >= 0 or active_station < 0)
-	var use_p_fire: bool = (camera == player.camera) and player.has_method("get_shoot_ray")
-	var ray_f: Dictionary = player.get_shoot_ray(155.0) if use_p_fire else {"from": camera.global_position, "to": camera.global_position - camera.global_basis.z * 155.0}
-	var from: Vector3 = ray_f.from
-	var to: Vector3 = ray_f.to
-	var query = PhysicsRayQueryParameters3D.create(from, to, 7 if shooting_field else 3, [player.get_rid()])
-	query.collide_with_areas = shooting_field
-	var result = get_world_3d().direct_space_state.intersect_ray(query)
+	active_shot_id += 1
+	var stats: Dictionary = player.active_firearm_stats()
+	var is_sup: bool = bool(stats.get("suppressed", false))
+	var muzzle_pos: Vector3 = player.weapon_view.get_muzzle_world_position() if is_instance_valid(player.weapon_view) else camera.global_position
+
+	# Notify acoustic stealth systems immediately using real Gunsmith suppressor/noise stats
+	if not (is_instance_valid(shooting_range) and shooting_range.active):
+		if is_instance_valid(cave_warden) and cave_warden.is_mode_active():
+			cave_warden.on_gunshot(player.position, is_sup)
+		if is_instance_valid(wildlife):
+			wildlife.on_gunshot_near(player.position, is_sup)
+		if is_instance_valid(chengzhuang_villagers) and not is_sup:
+			chengzhuang_villagers.on_gunshot_near(player.position)
+
+	if is_instance_valid(ballistics):
+		ballistics.fire_shot(camera, muzzle_pos, stats, player.current_spread_deg, player.aiming)
+
+func on_ballistic_hit(hit: Dictionary, proj: Dictionary, _dist: float, drop_cm: float) -> bool:
+	if hit.is_empty():
+		return false
+	var collider = hit.get("collider", null)
+	var hit_pos: Vector3 = hit.get("position", Vector3.ZERO)
+	var stats: Dictionary = proj.get("stats", {})
+	var muzzle_tag: String = "suppressor" if bool(stats.get("suppressed", false)) else rules.active_muzzle()
+	var vel_now: float = (proj.get("vel", Vector3.ZERO) as Vector3).length()
+
+	if is_instance_valid(shooting_range) and shooting_range.active:
+		return shooting_range.on_projectile_hit(collider, hit_pos, drop_cm, vel_now)
+
 	if is_instance_valid(dragon_boss) and dragon_boss.raid_active:
-		dragon_boss.try_shoot_target(camera)
-		# Isolated North Dragon Harbor Arena: shots NEVER leak out to trigger outdoor Mistbound camps!
-		return
+		if shot_answered_id != active_shot_id:
+			shot_answered_id = active_shot_id
+			dragon_boss.try_shoot_target(proj.get("camera", player.camera))
+		return true
+
 	if is_instance_valid(sky_saintess) and sky_saintess.raid_active:
-		var sq := PhysicsRayQueryParameters3D.create(from, to, 1 | SkySaintessBoss.HIT_LAYER, [player.get_rid()])
-		sq.collide_with_areas = true
-		var shit := get_world_3d().direct_space_state.intersect_ray(sq)
-		if shit and shit.collider is Area3D:
-			if result.is_empty() or from.distance_to(shit.position) <= from.distance_to(result.position) + 0.05:
-				sky_saintess.hit_bullet(shit.collider)
-		# Isolated Raid Arena: shots during Sky Saintess Raid NEVER leak out to trigger campus Mistbound squads!
-		return
+		if is_instance_valid(collider) and collider is Area3D:
+			if shot_answered_id != active_shot_id:
+				shot_answered_id = active_shot_id
+				sky_saintess.hit_bullet(collider)
+				return true
+		return false
+
 	if is_instance_valid(jingtang_events) and jingtang_events.race_active:
-		var jq := PhysicsRayQueryParameters3D.create(from, to, 1 | JingtangEvents.HIT_LAYER, [player.get_rid()])
-		jq.collide_with_areas = true
-		var jhit := get_world_3d().direct_space_state.intersect_ray(jq)
-		if jhit and jhit.collider is Area3D:
-			if result.is_empty() or from.distance_to(jhit.position) <= from.distance_to(result.position) + 0.05:
-				jingtang_events.hit_bullet(jhit.collider)
-		# Isolated Shooting Race: shots during Aming's Race NEVER pull outdoor Mistbound squads!
-		return
+		if is_instance_valid(collider) and collider is Area3D:
+			if shot_answered_id != active_shot_id:
+				shot_answered_id = active_shot_id
+				jingtang_events.hit_bullet(collider)
+				return true
+		return false
+
 	if is_instance_valid(prologue) and prologue.active:
-		var pq := PhysicsRayQueryParameters3D.create(from, to, 1 | prologue.HIT_LAYER, [player.get_rid()])
-		pq.collide_with_areas = true
-		var phit := get_world_3d().direct_space_state.intersect_ray(pq)
-		if phit and phit.collider is Area3D:
-			if result.is_empty() or from.distance_to(phit.position) <= from.distance_to(result.position) + 0.05:
-				if prologue.hit_bullet(phit.collider):
-					return
+		if is_instance_valid(collider) and collider is Area3D:
+			if shot_answered_id != active_shot_id and prologue.hit_bullet(collider):
+				shot_answered_id = active_shot_id
+				return true
+		return false
+
 	if is_instance_valid(cave_warden) and cave_warden.is_mode_active():
-		cave_warden.on_gunshot(player.position, rules.active_muzzle() == "suppressor")
-		var cwq := PhysicsRayQueryParameters3D.create(from, to, 1 | CaveWarden.HIT_LAYER, [player.get_rid()])
-		cwq.collide_with_areas = true
-		var cwhit := get_world_3d().direct_space_state.intersect_ray(cwq)
-		if cwhit and cwhit.collider is Area3D:
-			if result.is_empty() or from.distance_to(cwhit.position) <= from.distance_to(result.position) + 0.05:
-				if cave_warden.hit_bullet(cwhit.collider):
-					return
-		elif cwhit and not (cwhit.collider is Area3D):
-			cave_warden.on_bullet_impact_sound(cwhit.position)
+		if is_instance_valid(collider) and collider is Area3D:
+			if cave_warden.hit_bullet(collider):
+				return true
+		elif int(proj.get("pellet_idx", 0)) == 0:
+			cave_warden.on_bullet_impact_sound(hit_pos)
+
 	if is_instance_valid(wildlife):
-		wildlife.on_gunshot_near(player.position, rules.active_muzzle() == "suppressor")
-		var wq = PhysicsRayQueryParameters3D.create(from, to, 1 | Wildlife.HIT_LAYER, [player.get_rid()])
-		wq.collide_with_areas = true
-		var whit = get_world_3d().direct_space_state.intersect_ray(wq)
-		if whit and whit.collider is Area3D:
-			if result.is_empty() or from.distance_to(whit.position) <= from.distance_to(result.position) + 0.05:
-				if wildlife.hit_bullet(whit.collider):
-					return
-	if not shooting_field and (active_station < 0 or player.position.distance_to(stations[active_station].position) > 15):
-		return
+		if is_instance_valid(collider) and collider is Area3D:
+			if wildlife.hit_bullet(collider):
+				return true
+
+	var shooting_field: bool = combat.in_field() and (combat.zone >= 0 or active_station < 0)
 	if shooting_field:
-		if result:
-			combat.hit_bullet(result.collider, rules.active_muzzle(), result.position)
-		return
-	if result and active_station >= 0 and result.collider.get_meta("station_id", "") == stations[active_station].station_id and result.collider.has_meta("answer_index"):
-		resolve_answer(int(result.collider.get_meta("answer_index")))
+		if is_instance_valid(collider):
+			if shot_answered_id != active_shot_id:
+				if combat.hit_bullet(collider, muzzle_tag, hit_pos):
+					shot_answered_id = active_shot_id
+					return true
+		return false
+
+	if is_instance_valid(collider) and active_station >= 0 and player.position.distance_to(stations[active_station].position) <= 15.0:
+		if collider.get_meta("station_id", "") == stations[active_station].station_id and collider.has_meta("answer_index"):
+			if shot_answered_id != active_shot_id:
+				shot_answered_id = active_shot_id
+				resolve_answer(int(collider.get_meta("answer_index")))
+				return true
+	return false
 
 func resolve_answer(index: int, mobile = false):
 	if (not mobile and active_station < 0) or index < 0 or index >= choices.size():
@@ -3700,8 +3944,31 @@ func _process(delta):
 		for done_c in ready_crates:
 			ammo_respawn_timers.erase(done_c)
 
-	crosshair_label.text = "◆" if player.weapon_slot == 1 else "+"
-	crosshair_label.visible = not (player.aiming and player.weapon_slot == 0 and player.effective_fp_view)
+	var is_gun_hud: bool = (player.weapon_slot == 0 or player.weapon_slot == 2)
+	var ads_fp: bool = player.aiming and is_gun_hud and player.effective_fp_view
+	var scope_on: bool = player.is_scope_overlay_active()
+	if is_instance_valid(scope_overlay):
+		scope_overlay.visible = scope_on
+		if scope_on:
+			if is_instance_valid(scope_zoom_lbl):
+				var breath_tag := " · 屏息锁定" if player.holding_breath else " · [Shift] 屏息"
+				scope_zoom_lbl.text = "%.1f× · [滚轮/Alt] 变倍%s" % [player.active_zoom_factor(), breath_tag]
+			if is_instance_valid(scope_breath_bar):
+				scope_breath_bar.size.x = 160.0 * clampf(player.breath_stamina / 3.5, 0.0, 1.0)
+				scope_breath_bar.color = GOLD if player.holding_breath else MINT
+
+	crosshair_label.text = "◆" if player.weapon_slot == 1 else "·"
+	crosshair_label.visible = (player.weapon_slot == 1)
+	var show_dyn_ch := is_gun_hud and not ads_fp and not scope_on
+	var gap := clampf(6.0 + player.current_spread_deg * 5.8, 5.0, 48.0)
+	if crosshair_arms.size() == 4:
+		for cr in crosshair_arms:
+			cr.visible = show_dyn_ch
+		if show_dyn_ch:
+			crosshair_arms[0].position = Vector2(640.0 - gap - 10.0, 359.0)
+			crosshair_arms[1].position = Vector2(640.0 + gap, 359.0)
+			crosshair_arms[2].position = Vector2(639.0, 360.0 - gap - 10.0)
+			crosshair_arms[3].position = Vector2(639.0, 360.0 + gap)
 
 	var streak_str = (" 🔥%d" % rules.streak) if rules.streak >= 3 else ""
 	fps_label.text = "%d" % Engine.get_frames_per_second() if render_age > 1.5 else "--"
@@ -3762,24 +4029,25 @@ func _process(delta):
 		bag_label.text = "🎯 自由靶场 · 纯训练"
 	_refresh_bag_pills()
 
+	var cur_st: Dictionary = player.active_firearm_stats()
+	var cur_wid: String = str(cur_st.get("weapon_id", "ys04_carbine"))
+	var cur_wspec: Dictionary = WeaponCatalog.get_weapon(cur_wid)
+	var cur_ld: Dictionary = cur_st.get("loadout", {})
 	var mods := []
-	if rules.active_optic() == "scope_2x":
-		mods.append("2倍棱镜")
-	elif rules.active_optic() == "red_dot":
-		mods.append("全息瞄具")
-	else:
-		mods.append("机械瞄具")
-	if rules.active_muzzle() == "suppressor":
-		mods.append("消音器")
-	elif rules.active_muzzle() == "compensator":
-		mods.append("制退器")
-	if rules.active_grip() == "angled_grip":
-		mods.append("直角握把")
+	mods.append(str(WeaponCatalog.get_part(str(cur_ld.get("optic", "optic_iron"))).get("name", "机械准星")).left(8))
+	if str(cur_ld.get("muzzle", "muzzle_std")) != "muzzle_std":
+		mods.append(str(WeaponCatalog.get_part(str(cur_ld.get("muzzle", ""))).get("name", "")).left(7))
+	if str(cur_ld.get("tactical", "tac_none")) != "tac_none":
+		mods.append("激光/电:" + ("开" if player.tactical_on else "关"))
 	var optic_tag = " · ".join(mods)
-	var active_tag = "[2] 战术匕首" if player.weapon_slot == 1 else "[1] YS-04 卡宾枪"
-	var reserve_str = "∞" if player.has_infinite_ammo() else str(maxi(0, player.reserve_ammo))
+	var mode_tag := "全自动" if player.fire_mode == "auto" else ("三连发" if player.fire_mode == "burst" else ("泵动" if player.fire_mode == "pump" else "半自动"))
+	var active_tag = "[2] 战术匕首" if player.weapon_slot == 1 else (
+		"[3] %s" % str(cur_wspec.get("name", "QSZ-92")) if player.weapon_slot == 2 else "[1] %s [%s]" % [str(cur_wspec.get("name", "YS-04")), mode_tag]
+	)
+	var cur_mag_ammo: int = player.ammo_sidearm if player.weapon_slot == 2 else player.ammo
+	var reserve_str = "∞" if (player.weapon_slot == 2 or player.has_infinite_ammo()) else str(maxi(0, player.reserve_ammo))
 	var ammo_line = "近战斩击" if player.weapon_slot == 1 else (
-		"换弹中…" if player.reload_left > 0 else "弹药 %02d / 备弹 %s" % [player.ammo, reserve_str]
+		"换弹中…" if player.reload_left > 0 else "弹药 %02d / 备弹 %s" % [cur_mag_ammo, reserve_str]
 	)
 	var stim_suffix = (" ⚡%.0fs" % player.stim_left) if player.stim_left > 0 else ""
 	ammo_label.text = "%s · %s\n%s · [H]%d [G]%d [T]%d%s" % [
@@ -3787,6 +4055,8 @@ func _process(delta):
 	]
 	if is_instance_valid(weapon_glyph):
 		weapon_glyph.set_knife(player.weapon_slot == 1)
+	if is_instance_valid(weapon_mode_hud_lbl):
+		weapon_mode_hud_lbl.text = active_tag
 	if is_instance_valid(ammo_big_label):
 		if player.weapon_slot == 1:
 			ammo_big_label.text = "KNIFE"
@@ -3795,8 +4065,8 @@ func _process(delta):
 			ammo_big_label.text = "RLD…"
 			ammo_big_label.add_theme_color_override("font_color", Color("ffd86b"))
 		else:
-			ammo_big_label.text = "%02d / %s" % [player.ammo, reserve_str]
-			ammo_big_label.add_theme_color_override("font_color", Color("ff6b6b") if player.ammo <= 2 else CREAM)
+			ammo_big_label.text = "%02d / %s" % [cur_mag_ammo, reserve_str]
+			ammo_big_label.add_theme_color_override("font_color", Color("ff6b6b") if cur_mag_ammo <= 2 else CREAM)
 	if is_instance_valid(slot_medkit):
 		slot_medkit.update_state(player.medkits, 1.0, 0.0)
 	if is_instance_valid(slot_emp):
@@ -3948,15 +4218,17 @@ func _update_combat_hud():
 		else:
 			threat_banner.hide()
 		var buff_tag_hud: String = (" " + rangers.active_buff_hud_tag()) if (is_instance_valid(rangers) and rangers.active_buff_hud_tag() != "") else ""
+		var water_tag_hud: String = (" 🌊涉水" if player.water_depth >= 0.28 else " 💧浅水") if (is_instance_valid(player) and player.in_water) else ""
 		var alert_icon := (" 🔥×%.1f" % combat.damage_multiplier()) if combat.rage_hunt_left > 0.0 else (" ☁烟隐" if combat.player_in_smoke() else (" ⚠%d" % threats if threats > 0 else ""))
-		combat_label.text = "🛡%d  ♥%d  ·  %s%s%s" % [roundi(combat.shield), combat.health, view_tag, buff_tag_hud, alert_icon]
+		combat_label.text = "🛡%d  ♥%d  ·  %s%s%s%s" % [roundi(combat.shield), combat.health, view_tag, water_tag_hud, buff_tag_hud, alert_icon]
 	else:
 		threat_banner.hide()
 		shield_bar_fill.size.x = 214.0
 		hp_bar_fill.size.x = 214.0
 		hp_bar_fill.color = Color("6ae3a8")
 		var buff_tag_p: String = (" " + rangers.active_buff_hud_tag()) if (is_instance_valid(rangers) and rangers.active_buff_hud_tag() != "") else ""
-		combat_label.text = "🛡MAX  ♥100  ·  %s%s" % [view_tag, buff_tag_p]
+		var water_tag_p: String = (" 🌊涉水" if player.water_depth >= 0.28 else " 💧浅水") if (is_instance_valid(player) and player.in_water) else ""
+		combat_label.text = "🛡MAX  ♥100  ·  %s%s%s" % [view_tag, water_tag_p, buff_tag_p]
 
 func _extraction_blocker_text() -> String:
 	var missing := []
@@ -4081,6 +4353,10 @@ func _update_interaction():
 func interact():
 	if rules.phase != "active" or paused:
 		return
+	if is_instance_valid(shooting_range) and shooting_range.active:
+		shooting_range.reset_paper_wall()
+		play_weapon_sfx("attach_hover", -6.0)
+		return
 	if rules.prologue_mode and is_instance_valid(prologue) and prologue.active:
 		if prologue.try_interact(player.position):
 			return
@@ -4167,6 +4443,8 @@ func _end_run(success: bool, title = ""):
 		dragon_boss.reset_for_run(false)
 	if is_instance_valid(chengzhuang_events):
 		chengzhuang_events.reset_for_run()
+	if is_instance_valid(chengzhuang_villagers):
+		chengzhuang_villagers.reset_for_run()
 	var pre_wh = rules.profile.warehouse.size()
 	var carried_value = rules.total_carried_value()
 	var safe_val_before = rules.safe_box_value()
@@ -4271,6 +4549,14 @@ func _input(event):
 	if event is InputEventKey and event.pressed and not event.echo:
 		var code = event.physical_keycode if event.physical_keycode != 0 else event.keycode
 		var is_esc = (code == KEY_ESCAPE)
+		if is_instance_valid(shooting_range) and shooting_range.active and (is_esc or code == KEY_TAB):
+			exit_shooting_range_to_gunsmith()
+			get_viewport().set_input_as_handled()
+			return
+		if is_instance_valid(gunsmith_ui) and gunsmith_ui.visible and is_esc:
+			gunsmith_ui.close()
+			get_viewport().set_input_as_handled()
+			return
 		if is_instance_valid(lore_codex) and lore_codex.busy and is_esc:
 			if lore_codex.view_mode == "detail":
 				lore_codex.show_faction_hub()

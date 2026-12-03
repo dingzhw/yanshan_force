@@ -154,6 +154,8 @@ var visor: StandardMaterial3D
 var base_visor_col: Color = Color("7ef0c8")
 var laser_beam: MeshInstance3D
 var legs: Array[Node3D] = []
+var rig_meshes: Array[MeshInstance3D] = []
+var _distant_sleep: bool = false
 var rig_anim_player: AnimationPlayer = null
 var rig_anim_state: String = ""
 var defeat_tween: Tween
@@ -308,7 +310,7 @@ func setup(controller, zone_index: int, index: int, barrier: Vector3, bot_type: 
 	occluded_prompt_time = 0.0
 	peek_goal = home
 	collision_layer = 0 if is_skyfall_overlord else HIT_LAYER
-	collision_mask = 1 | HIT_LAYER | 8
+	collision_mask = 1 | HIT_LAYER | 8 | 2048
 	floor_snap_length = 0.38
 	var is_boss := archetype == Archetype.BOSS_WARDEN
 	var capsule = CapsuleShape3D.new()
@@ -661,10 +663,15 @@ func _attach_skeletal_unit_rig(
 	visor = null
 	if bind_core_mat:
 		core_material = null
+	rig_meshes.clear()
+	_distant_sleep = false
 	for mi in inst.find_children("*", "MeshInstance3D", true, false):
 		var m := mi as MeshInstance3D
 		if m == null or m.mesh == null:
 			continue
+		rig_meshes.append(m)
+		if archetype != Archetype.BOSS_WARDEN:
+			m.visibility_range_end = 105.0
 		for s in m.mesh.get_surface_count():
 			var smat := m.mesh.surface_get_material(s)
 			if not (smat is StandardMaterial3D):
@@ -2313,6 +2320,8 @@ func neutralize():
 	if is_instance_valid(tag_tether):
 		tag_tether.hide()
 	hp_bar_root.hide()
+	if is_instance_valid(rig_anim_player):
+		rig_anim_player.pause()
 	_spawn_shatter_fx()
 	if defeat_tween and defeat_tween.is_valid():
 		defeat_tween.kill()
@@ -2466,6 +2475,20 @@ func set_event_suspended(suspended: bool):
 			core_area.collision_layer = _saved_core_layer
 		show()
 
+func _set_distant_sleep(sleep_on: bool):
+	if _distant_sleep == sleep_on:
+		return
+	_distant_sleep = sleep_on
+	if is_instance_valid(rig_anim_player):
+		if sleep_on:
+			rig_anim_player.pause()
+		elif rig_anim_state != "" and rig_anim_player.has_animation(rig_anim_state):
+			rig_anim_player.play(rig_anim_state)
+	var csm := GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if sleep_on else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	for m in rig_meshes:
+		if is_instance_valid(m):
+			m.cast_shadow = csm
+
 func _physics_process(delta: float):
 	var game = combat.game
 	if defeated or event_suspended or game.paused or not combat.in_field():
@@ -2514,14 +2537,16 @@ func _physics_process(delta: float):
 		return
 
 	# Performance optimization: Distant un-aggroed camp garrisons sleep peacefully at their posts,
-	# while facing the player within 98m so distant snipers can cleanly read their English word shields (#3)!
+	# pausing skeletal skinning & shadow casting past 48m while facing the player within 98m for sniper readability!
 	if not engaged and distance > 36.0:
+		_set_distant_sleep(distance > 48.0 and archetype != Archetype.BOSS_WARDEN)
 		laser_beam.hide()
 		velocity = Vector3.ZERO
 		_clamp_above_ground()
 		if distance <= 98.0 and distance > 0.05:
 			rotation.y = atan2(toward_player.x, toward_player.z)
 		return
+	_set_distant_sleep(false)
 
 	hover_clock += delta
 	if is_skyfall_overlord and skyfall_state == "dropping":

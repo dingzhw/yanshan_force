@@ -148,18 +148,25 @@ def make_pbr_mat(name: str, slug: str, tint=(1.0, 1.0, 1.0, 1.0), rough_val=0.68
     nt.links.new(tc.outputs["UV"], mp.inputs["Vector"])
 
     td = nt.nodes.new("ShaderNodeTexImage")
-    td.image = load_img(diff_p, "sRGB", 512)
-    nt.links.new(mp.outputs["Vector"], td.inputs["Vector"])
+    base_img = load_img(diff_p, "sRGB", 512)
     if tint != (1.0, 1.0, 1.0, 1.0):
-        mix = nt.nodes.new("ShaderNodeMix")
-        mix.data_type = "RGBA"
-        mix.blend_type = "MULTIPLY"
-        mix.inputs["Factor"].default_value = 0.85
-        mix.inputs[7].default_value = tint
-        nt.links.new(td.outputs["Color"], mix.inputs[6])
-        nt.links.new(mix.outputs[2], bsdf.inputs["Base Color"])
+        # Bake tint cleanly into a 512px copy so glTF 2.0 / Godot preserves rich dark timber & grey tile hues!
+        tinted = base_img.copy()
+        tinted.name = f"{name}_diff"
+        px = list(tinted.pixels[:])
+        tr_c, tg_c, tb_c = float(tint[0]), float(tint[1]), float(tint[2])
+        for i in range(0, len(px), 4):
+            px[i] = min(1.0, px[i] * tr_c)
+            px[i + 1] = min(1.0, px[i + 1] * tg_c)
+            px[i + 2] = min(1.0, px[i + 2] * tb_c)
+        tinted.pixels[:] = px
+        tinted.update()
+        tinted.pack()
+        td.image = tinted
     else:
-        nt.links.new(td.outputs["Color"], bsdf.inputs["Base Color"])
+        td.image = base_img
+    nt.links.new(mp.outputs["Vector"], td.inputs["Vector"])
+    nt.links.new(td.outputs["Color"], bsdf.inputs["Base Color"])
 
     if rgh_p.exists():
         tr = nt.nodes.new("ShaderNodeTexImage")
@@ -407,13 +414,19 @@ def build_port_library(out_glb: Path, ph_dir: Path | None, preview_png: Path | N
     mat_gold = make_solid_mat("CZ_GildedGold", (0.94, 0.76, 0.24, 1.0), 0.24, 0.88)
     mat_lantern = make_solid_mat("CZ_WarmLantern", (1.0, 0.82, 0.42, 1.0), 0.22, 0.0, (1.0, 0.66, 0.22, 1.0), 3.4)
     mat_jade_glow = make_solid_mat("CZ_DragonJadeGlow", (0.20, 0.92, 0.86, 1.0), 0.16, 0.10, (0.18, 0.90, 0.88, 1.0), 3.8)
-    mat_bamboo = make_solid_mat("CZ_BambooRoof", (0.14, 0.15, 0.17, 1.0), 0.46, 0.08)
+    mat_bamboo = make_pbr_mat("CZ_BambooRoof", "weathered_brown_planks", (0.20, 0.19, 0.19, 1.0), 0.82, 0.02, 3.6)
     mat_iron = make_solid_mat("CZ_CastIron", (0.22, 0.24, 0.26, 1.0), 0.42, 0.84)
     mat_lotus_leaf = make_solid_mat("CZ_LotusLeaf", (0.18, 0.46, 0.24, 1.0), 0.52)
     mat_lotus_pink = make_solid_mat("CZ_LotusPetal", (0.96, 0.68, 0.76, 1.0), 0.44, 0.0, (0.96, 0.62, 0.72, 1.0), 0.22)
     mat_reed = make_solid_mat("CZ_ReedGreen", (0.34, 0.48, 0.22, 1.0), 0.68)
     mat_cattail = make_solid_mat("CZ_CattailBrown", (0.38, 0.22, 0.12, 1.0), 0.82)
-    mat_window_warm = make_solid_mat("CZ_WindowWarm", (0.96, 0.82, 0.52, 1.0), 0.28, 0.0, (0.98, 0.74, 0.36, 1.0), 1.45)
+    mat_window_warm = make_solid_mat("CZ_WindowWarm", (0.90, 0.66, 0.34, 1.0), 0.32, 0.0, (0.94, 0.62, 0.24, 1.0), 0.42)
+    mat_rice_leaf = make_solid_mat("CZ_RiceLeaf", (0.28, 0.56, 0.18, 1.0), 0.62)
+    mat_rice_ear = make_solid_mat("CZ_RiceEar", (0.64, 0.72, 0.24, 1.0), 0.68)
+    mat_scoop_water = make_solid_mat("CZ_ScoopWater", (0.14, 0.58, 0.64, 1.0), 0.14, 0.08, (0.16, 0.55, 0.62, 1.0), 0.28)
+    mat_cloth_indigo = make_solid_mat("CZ_ClothIndigo", (0.18, 0.34, 0.50, 1.0), 0.84)
+    mat_porcelain = make_solid_mat("CZ_Porcelain", (0.90, 0.94, 0.96, 1.0), 0.24)
+    mat_flower_gold = make_solid_mat("CZ_FlowerGold", (0.96, 0.82, 0.24, 1.0), 0.50)
 
     MATS = [
         mat_plaster,      # 0
@@ -433,14 +446,21 @@ def build_port_library(out_glb: Path, ph_dir: Path | None, preview_png: Path | N
         mat_reed,         # 14
         mat_cattail,      # 15
         mat_window_warm,  # 16
+        mat_rice_leaf,    # 17
+        mat_rice_ear,     # 18
+        mat_scoop_water,  # 19
+        mat_cloth_indigo, # 20
+        mat_porcelain,    # 21
+        mat_flower_gold,  # 22
     ]
 
     built: list[bpy.types.Object] = []
 
-    # 1. cz_watertown_house_a — Classic 2-story Jiangnan horse-head gable waterfront shop (9.2m x 6.8m)
+    # 1. cz_watertown_house_a — Classic 2-story Jiangnan horse-head gable waterfront shop (9.2m x 6.8m, 4-sided detailed windows!)
     mb = MeshBuilder("cz_watertown_house_a", MATS)
-    mb.add_box((0, 0, 0.55), (9.4, 7.0, 1.10), 4, uv_tile=2.6)  # Mossy stone waterfront foundation
+    mb.add_box((0, 0, 0.35), (9.4, 7.0, 1.50), 4, uv_tile=2.6)  # Deep-rooted mossy stone waterfront foundation (-0.4m skirt!)
     mb.add_box((0, 0, 3.60), (9.0, 6.6, 5.00), 0, uv_tile=3.4)  # Whitewashed plaster body
+    mb.add_box((0, 0, 3.55), (9.12, 6.72, 0.18), 3, uv_tile=2.2)  # Dark timber mid-story waist belt around all 4 sides!
     # Stepped Jiangnan Ma-Tou-Qiang (horse-head firewall gables) on East & West ends!
     for sx in (-4.58, 4.58):
         mb.add_box((sx, 0, 4.6), (0.38, 6.9, 6.2), 0, uv_tile=3.2)
@@ -449,13 +469,29 @@ def build_port_library(out_glb: Path, ph_dir: Path | None, preview_png: Path | N
         mb.add_box((sx, 0, 7.86), (0.50, 4.8, 0.22), 1, uv_tile=1.8)
         mb.add_box((sx, 0, 7.65), (0.42, 2.4, 1.5), 0, uv_tile=3.2)
         mb.add_box((sx, 0, 8.46), (0.52, 2.6, 0.22), 1, uv_tile=1.8)
+        # Side wall lattice windows so side facades never look like blank white boxes!
+        for sy_w in (-1.4, 1.4):
+            mb.add_box((sx + (0.16 if sx > 0 else -0.16), sy_w, 4.85), (0.16, 1.25, 1.25), 3)
+            mb.add_box((sx + (0.20 if sx > 0 else -0.20), sy_w, 4.85), (0.10, 0.98, 0.98), 16)
+            mb.add_box((sx + (0.23 if sx > 0 else -0.23), sy_w, 4.85), (0.08, 0.08, 1.05), 3)
+            mb.add_box((sx + (0.23 if sx > 0 else -0.23), sy_w, 4.85), (0.08, 1.05, 0.08), 3)
     mb.add_pitched_roof((0, 0, 6.05), 8.9, 6.6, 1.95, overhang=0.62, mat_tile=1, mat_trim=3)
     # 1F carved wooden shopfront doors, awning & 2F riverside wooden balcony
     mb.add_box((0, -3.35, 2.25), (6.4, 0.24, 2.55), 3, uv_tile=1.8)
     for wx in (-2.0, 0.0, 2.0):
         mb.add_box((wx, -3.44, 2.28), (1.42, 0.14, 1.95), 16, uv_tile=1.4)
-        mb.add_box((wx, -3.49, 2.28), (0.10, 0.14, 1.95), 3)
-        mb.add_box((wx, -3.49, 2.28), (1.42, 0.14, 0.10), 3)
+        mb.add_box((wx, -3.49, 2.28), (0.12, 0.14, 1.95), 3)
+        mb.add_box((wx, -3.49, 2.28), (1.42, 0.14, 0.12), 3)
+    # Rear facade (+Y) waterside windows & timber shutters so backs look authentic from every canal angle!
+    for wx in (-2.4, 0.0, 2.4):
+        mb.add_box((wx, 3.34, 4.85), (1.42, 0.18, 1.28), 3)
+        mb.add_box((wx, 3.39, 4.85), (1.12, 0.12, 1.00), 16)
+        mb.add_box((wx, 3.43, 4.85), (0.10, 0.10, 1.04), 3)
+        mb.add_box((wx, 3.43, 4.85), (1.16, 0.10, 0.10), 3)
+    for wx in (-2.2, 2.2):
+        mb.add_box((wx, 3.34, 2.35), (1.30, 0.18, 1.35), 3)
+        mb.add_box((wx, 3.39, 2.35), (1.02, 0.12, 1.06), 16)
+        mb.add_box((wx, 3.43, 2.35), (0.10, 0.10, 1.10), 3)
     # 1F overhanging tile rain-eave + timber posts + hanging warm red lanterns
     mb.add_box((0, -3.95, 3.68), (8.8, 1.45, 0.16), 1, (-18, 0, 0), uv_tile=1.8)
     for px in (-3.6, -1.2, 1.2, 3.6):
@@ -467,26 +503,40 @@ def build_port_library(out_glb: Path, ph_dir: Path | None, preview_png: Path | N
     for wx in (-2.5, 0.0, 2.5):
         mb.add_box((wx, -3.36, 4.95), (1.55, 0.20, 1.40), 3)
         mb.add_box((wx, -3.42, 4.95), (1.28, 0.14, 1.12), 16)
+        mb.add_box((wx, -3.47, 4.95), (0.10, 0.10, 1.14), 3)
+        mb.add_box((wx, -3.47, 4.95), (1.30, 0.10, 0.10), 3)
     mb.add_box((0, -3.80, 4.25), (7.8, 0.14, 0.65), 2)
-    built.append(mb.finalize())
+    built.append(mb.finalize(ground_to_zero=False))
 
-    # 2. cz_watertown_house_b — Riverside Teahouse / Boat Shop (7.4m x 6.2m)
+    # 2. cz_watertown_house_b — Riverside Teahouse / Boat Shop (7.4m x 6.2m, 4-sided lattice windows!)
     mb = MeshBuilder("cz_watertown_house_b", MATS)
-    mb.add_box((0, 0, 0.50), (7.6, 6.4, 1.00), 4, uv_tile=2.5)
+    mb.add_box((0, 0, 0.30), (7.6, 6.4, 1.40), 4, uv_tile=2.5)  # Deep-rooted stone foundation (-0.4m skirt!)
     mb.add_box((0, 0, 3.25), (7.2, 6.0, 4.50), 0, uv_tile=3.2)
+    mb.add_box((0, 0, 3.35), (7.32, 6.12, 0.16), 3, uv_tile=2.0)
     mb.add_pitched_roof((0, 0, 5.45), 7.4, 6.1, 1.85, overhang=0.72, mat_tile=1, mat_trim=3)
-    # Timber-framed storefront + warm window glow + hanging crimson tea-shop pennant!
+    # Timber-framed storefront + latticed warm windows + hanging crimson tea-shop pennant!
     mb.add_box((0, -3.05, 2.15), (5.2, 0.22, 2.35), 2, uv_tile=2.0)
     for wx in (-1.5, 1.5):
-        mb.add_box((wx, -3.14, 2.25), (1.35, 0.12, 1.65), 16)
-        mb.add_box((wx, -3.12, 4.55), (1.25, 0.12, 1.15), 16)
+        for wz, wh in ((2.25, 1.65), (4.55, 1.15)):
+            mb.add_box((wx, -3.11, wz), (1.50, 0.16, wh + 0.18), 3)
+            mb.add_box((wx, -3.15, wz), (1.28, 0.12, wh), 16)
+            mb.add_box((wx, -3.19, wz), (0.10, 0.10, wh + 0.04), 3)
+            mb.add_box((wx, -3.19, wz), (1.30, 0.10, 0.10), 3)
+        # Rear (+Y) windows
+        mb.add_box((wx, 3.04, 4.45), (1.38, 0.16, 1.18), 3)
+        mb.add_box((wx, 3.09, 4.45), (1.12, 0.12, 0.94), 16)
+        mb.add_box((wx, 3.13, 4.45), (0.10, 0.10, 0.98), 3)
+    for sx in (-3.64, 3.64):
+        mb.add_box((sx, 0.0, 4.45), (0.16, 1.40, 1.18), 3)
+        mb.add_box((sx + (0.04 if sx > 0 else -0.04), 0.0, 4.45), (0.10, 1.14, 0.92), 16)
+        mb.add_box((sx + (0.08 if sx > 0 else -0.08), 0.0, 4.45), (0.08, 0.10, 0.96), 3)
     mb.add_box((0, -3.15, 3.65), (3.4, 0.18, 0.68), 6)
     mb.add_box((0, -3.22, 3.65), (3.0, 0.10, 0.44), 7)
     # Side bamboo flag pole + crimson teahouse banner
     mb.add_tube((3.65, -3.05, 3.85), (4.65, -3.45, 4.45), 0.045, 0.035, 8, 3)
     mb.add_box((4.45, -3.38, 3.55), (0.68, 0.06, 1.35), 6)
     mb.add_sphere((-2.8, -3.45, 3.25), (0.20, 0.20, 0.25), 10, 6, 8)
-    built.append(mb.finalize())
+    built.append(mb.finalize(ground_to_zero=False))
 
     # 3. cz_granary_hall — Walkable Iconic 诚庄大粮仓 (16.0m x 12.0m x 8.6m, open walkable double doorways!)
     mb = MeshBuilder("cz_granary_hall", MATS)
@@ -524,45 +574,272 @@ def build_port_library(out_glb: Path, ph_dir: Path | None, preview_png: Path | N
         mb.add_sphere((lx, 0, 4.35), (0.30, 0.30, 0.36), 12, 8, 8)
     built.append(mb.finalize())
 
-    # 4. cz_waterwheel_mill — West Rice-Paddy Timber Mill House (7.8m x 6.0m) + wooden water sluice chute
+    # 4. cz_waterwheel_mill — West Rice-Paddy Timber Mill House (7.8m x 6.0m) + deep -1.4m stone millrace foundation!
     mb = MeshBuilder("cz_waterwheel_mill", MATS)
-    mb.add_box((0, 0, 0.65), (8.0, 6.2, 1.30), 4, uv_tile=2.5)
+    mb.add_box((0, 0, -0.05), (8.0, 6.2, 2.70), 4, uv_tile=2.5)
     mb.add_box((0, 0, 2.95), (7.6, 5.8, 3.40), 2, uv_tile=2.8)
     mb.add_pitched_roof((0, 0, 4.65), 7.8, 6.0, 1.75, overhang=0.68, mat_tile=1, mat_trim=3)
     # Side horizontal timber axle housing & overhead bamboo irrigation flume on East side (+X)
     mb.add_cyl((4.45, 0, 2.15), 0.28, 0.28, 1.85, 14, 3, (0, 90, 0))
     mb.add_box((4.75, -2.4, 3.65), (0.75, 5.2, 0.42), 2, uv_tile=2.0)
     for py in (-4.6, -2.2):
-        mb.add_cyl((4.75, py, 1.80), 0.14, 0.14, 3.60, 10, 3)
+        mb.add_cyl((4.75, py, 1.15), 0.14, 0.14, 4.90, 10, 3)
     # Front arched mill door & warm glowing miller window
     mb.add_box((-1.4, -2.96, 2.05), (1.65, 0.20, 2.35), 3)
     mb.add_box(( 1.5, -2.96, 2.45), (1.50, 0.16, 1.25), 16)
     mb.add_sphere((-2.6, -3.25, 3.15), (0.20, 0.20, 0.25), 10, 6, 8)
-    built.append(mb.finalize())
+    built.append(mb.finalize(ground_to_zero=False))
 
-    # 5. cz_waterwheel_wheel — Origin-centered 5.2m diameter spinning wooden irrigation wheel! (rotates around X!)
-    mb = MeshBuilder("cz_waterwheel_wheel", MATS)
-    mb.add_cyl((0, 0, 0), 0.34, 0.34, 0.95, 16, 3, (0, 90, 0))
-    # 12 radial spokes + twin segmented timber rims + 12 slanted water-scoop paddles
+    # 5. cz_waterwheel — Origin-centered 5.2m diameter spinning Jiangnan bamboo-bucket irrigation wheel! (rotates around X!)
+    mb = MeshBuilder("cz_waterwheel", MATS)
+    mb.add_cyl((0, 0, 0), 0.36, 0.36, 1.05, 16, 3, (0, 90, 0))
+    mb.add_cyl((0, 0, 0), 0.44, 0.44, 0.24, 14, 11, (0, 90, 0))
+    # 12 radial spokes + twin segmented timber rims + 12 slanted paddles + 12 bamboo water-scoop buckets (竹筒水斗)!
     for i in range(12):
         ang = (i / 12.0) * math.tau
         cy, cz = math.cos(ang), math.sin(ang)
-        # Double parallel rim planks
-        for ox in (-0.32, 0.32):
+        ty, tz = -math.sin(ang), math.cos(ang)  # Tangent along wheel rotation
+        for ox in (-0.34, 0.34):
             mb.add_tube((ox, 0, 0), (ox, cy * 2.48, cz * 2.48), 0.08, 0.07, 8, 2)
             ny, nz = math.cos(ang + math.tau / 12.0), math.sin(ang + math.tau / 12.0)
             mb.add_tube((ox, cy * 2.32, cz * 2.32), (ox, ny * 2.32, nz * 2.32), 0.10, 0.10, 8, 3)
-            mb.add_tube((ox, cy * 1.60, cz * 1.60), (ox, ny * 1.60, nz * 1.60), 0.07, 0.07, 8, 2)
-        # Water scoop paddle box on outer perimeter
-        mb.add_box((0.0, cy * 2.56, cz * 2.56), (0.84, 0.38, 0.14), 2, (math.degrees(ang) + 25.0, 0, 0), uv_tile=1.4)
+            mb.add_tube((ox, cy * 1.56, cz * 1.56), (ox, ny * 1.56, nz * 1.56), 0.07, 0.07, 8, 2)
+        # Water scoop paddle board
+        mb.add_box((0.0, cy * 2.54, cz * 2.54), (0.86, 0.36, 0.12), 2, (math.degrees(ang) + 25.0, 0, 0), uv_tile=1.4)
+        # Angled bamboo scoop tube mounted on wheel side (+X side pours cleanly into elevated wooden flume!)
+        p0 = (0.38, cy * 2.22 - ty * 0.24, cz * 2.22 - tz * 0.24)
+        p1 = (0.58, cy * 2.34 + ty * 0.34, cz * 2.34 + tz * 0.34)
+        mb.add_tube(p0, p1, 0.115, 0.125, 10, 10)
+        # Gleaming emerald water plug inside bucket mouth so lifted water is unmistakably visible!
+        mb.add_sphere((0.55, cy * 2.32 + ty * 0.26, cz * 2.32 + tz * 0.26), (0.095, 0.095, 0.095), 8, 6, 19)
     built.append(mb.finalize(ground_to_zero=False))
 
-    # 6. cz_canal_lock_gate — East Ancient Stone & Timber Canal Lock Gate (12m span!)
+    # 5b. cz_water_flume — Elevated Jiangnan Timber Irrigation Aqueduct (catches top waterwheel cascade & carries it 13.5m to outer paddies!)
+    # Local origin sits at receiving hopper center (0, 0, 0) at ground level; trough runs from X=0 (Z=3.55m) along +X to X=+13.5m (Z=1.95m)!
+    mb = MeshBuilder("cz_water_flume", MATS)
+    # Receiving timber hopper box right next to top of spinning waterwheel
+    mb.add_box((0.0, 0.0, 3.45), (1.35, 1.55, 0.14), 2, uv_tile=1.6)
+    mb.add_box((-0.62, 0.0, 3.74), (0.12, 1.55, 0.56), 3)
+    mb.add_box((0.0, -0.74, 3.74), (1.35, 0.12, 0.56), 3)
+    mb.add_box((0.0,  0.74, 3.74), (1.35, 0.12, 0.56), 3)
+    # Long sloping U-shaped wooden flume channel (13.5m along +X, gentle -6.8 deg downward irrigation slope!)
+    f_len = 13.5
+    z_start, z_end = 3.45, 1.85
+    z_mid = 0.5 * (z_start + z_end)
+    slope_deg = -math.degrees(math.atan2(z_end - z_start, f_len))
+    hyp = math.hypot(f_len, z_end - z_start)
+    mb.add_box((f_len * 0.5, 0.0, z_mid), (hyp, 0.72, 0.12), 2, (0, slope_deg, 0), uv_tile=3.4)
+    for sy in (-0.36, 0.36):
+        mb.add_box((f_len * 0.5, sy, z_mid + 0.24), (hyp, 0.10, 0.44), 3, (0, slope_deg, 0), uv_tile=3.4)
+    # 5 sturdy A-frame cedar trestle supports with stone footing blocks (-1.4m deep!)
+    for tx in (0.4, 3.6, 6.8, 10.0, 13.1):
+        tz = z_start + (z_end - z_start) * (tx / f_len)
+        mb.add_box((tx, 0.0, tz - 0.12), (0.24, 1.25, 0.18), 3)
+        for sy in (-0.42, 0.42):
+            mb.add_tube((tx, sy * 1.55, -1.2), (tx, sy * 0.85, tz - 0.10), 0.11, 0.09, 8, 3)
+            mb.add_box((tx, sy * 1.55, -0.35), (0.46, 0.46, 1.15), 4)
+        mb.add_box((tx, 0.0, tz * 0.45), (0.16, 1.15, 0.14), 2)
+    built.append(mb.finalize(ground_to_zero=False))
+
+    # 5c. cz_weir_dam — Stepped Jiangnan Bluestone & Cedar Overflow Weir Dam (16.6m along X, natural canal boundary!)
+    mb = MeshBuilder("cz_weir_dam", MATS)
+    # Twin stout stone abutment piers anchoring cleanly into both canal banks
+    for sx in (-8.1, 8.1):
+        mb.add_box((sx, 0.0, 0.10), (2.4, 4.4, 4.40), 4, uv_tile=2.6)
+        mb.add_box((sx, 0.0, 2.38), (2.65, 4.65, 0.24), 5, uv_tile=2.2)
+    # Main submerged stone dam crest + 3 stepped downstream energy-dissipation apron steps!
+    mb.add_box((0.0, -0.85, -0.65), (14.4, 1.65, 2.50), 4, uv_tile=3.2)
+    mb.add_box((0.0,  0.45, -0.95), (14.4, 1.35, 1.85), 5, uv_tile=3.0)
+    mb.add_box((0.0,  1.65, -1.25), (14.4, 1.25, 1.25), 4, uv_tile=3.0)
+    # Heavy timber crest weir beam + vertical wooden spillway guide posts (natural barrier blocking wading/boats!)
+    mb.add_box((0.0, -0.85, 0.72), (14.6, 0.42, 0.34), 3, uv_tile=2.4)
+    for px in (-5.2, -2.6, 0.0, 2.6, 5.2):
+        mb.add_cyl((px, -0.85, 0.95), 0.16, 0.15, 2.25, 10, 3)
+        mb.add_cyl((px, -0.85, 2.10), 0.20, 0.18, 0.10, 10, 11)
+    mb.add_box((0.0, -0.85, 1.72), (14.6, 0.18, 0.16), 2, uv_tile=2.4)
+    built.append(mb.finalize(ground_to_zero=False))
+
+    # 5d. cz_culvert_gate — Twin-Arch Bluestone Canal Culvert Bridge & Iron Sluice Grate (17.2m wide along X!)
+    mb = MeshBuilder("cz_culvert_gate", MATS)
+    # 3 massive mossy stone piers plunging to Z=-2.2m (left bank, center cutwater, right bank)
+    for sx in (-7.6, 0.0, 7.6):
+        mb.add_box((sx, 0.0, 0.35), (2.2, 4.6, 5.10), 4, uv_tile=2.6)
+        mb.add_box((sx, -2.55, -0.30), (1.3, 1.0, 3.60), 5, (0, 0, 45), uv_tile=2.0)  # Pointed cutwater prow
+    # Overhead stone bridge spandrel lintel + tiled cornice roof + iron water-grate bars (water passes freely underneath!)
+    mb.add_box((0.0, 0.0, 2.65), (17.6, 4.5, 1.35), 4, uv_tile=3.4)
+    mb.add_box((0.0, 0.0, 3.45), (18.0, 4.8, 0.28), 5, uv_tile=3.2)
+    for sy in (-2.15, 2.15):
+        mb.add_box((0.0, sy, 3.95), (17.6, 0.36, 0.85), 5, uv_tile=3.0)
+        mb.add_box((0.0, sy, 4.44), (17.8, 0.46, 0.16), 1, uv_tile=2.8)
+    for gx in (-5.6, -4.4, -3.2, -2.0, 2.0, 3.2, 4.4, 5.6):
+        mb.add_cyl((gx, 0.0, 0.55), 0.065, 0.065, 3.2, 8, 11)
+    mb.add_box((-3.8, 0.0, 0.65), (5.6, 0.14, 0.14), 11)
+    mb.add_box(( 3.8, 0.0, 0.65), (5.6, 0.14, 0.14), 11)
+    built.append(mb.finalize(ground_to_zero=False))
+
+    # 5e. cz_bamboo_weir_fence — Rustic Jiangnan Cedar-Stake & Woven Bamboo Boundary Fence (4.8m wide!)
+    mb = MeshBuilder("cz_bamboo_weir_fence", MATS)
+    for px in (-2.2, -0.75, 0.75, 2.2):
+        mb.add_cyl((px, 0.0, 0.42), 0.095, 0.085, 1.85, 8, 3)
+    for hz in (0.38, 0.82, 1.18):
+        mb.add_tube((-2.35, 0.0, hz), (2.35, 0.0, hz), 0.045, 0.045, 8, 10)
+    for i in range(11):
+        bx = -2.05 + i * 0.41
+        mb.add_tube((bx, 0.04, 0.0), (bx, 0.04, 1.24), 0.032, 0.028, 6, 10)
+    built.append(mb.finalize(ground_to_zero=False))
+
+    # 5f. cz_dock_lantern — Handcrafted Forged-Iron & Cedar Waterfront Post Lantern (1.72m tall, ZERO glowing blob!)
+    mb = MeshBuilder("cz_dock_lantern", MATS)
+    mb.add_cyl((0.0, 0.0, 0.16), 0.28, 0.22, 0.32, 8, 4)
+    mb.add_cyl((0.0, 0.0, 0.92), 0.085, 0.075, 1.28, 10, 3)
+    mb.add_cyl((0.0, 0.0, 1.48), 0.18, 0.14, 0.10, 8, 11)
+    # 4 slim forged-iron corner cage ribs around a warm glowing glass lantern core
+    for ang_d in (45, 135, 225, 315):
+        r = math.radians(ang_d)
+        mb.add_cyl((math.cos(r) * 0.15, math.sin(r) * 0.15, 1.74), 0.018, 0.018, 0.42, 6, 11)
+    mb.add_cyl((0.0, 0.0, 1.74), 0.105, 0.105, 0.32, 8, 16)  # Warm amber glass core ONLY!
+    mb.add_cyl((0.0, 0.0, 2.00), 0.26, 0.06, 0.18, 8, 11)     # Sloped iron rain hood
+    mb.add_sphere((0.0, 0.0, 2.12), (0.045, 0.045, 0.05), 8, 6, 7)
+    built.append(mb.finalize(ground_to_zero=True))
+
+    # 5g. cz_teahouse_pavilion — Open Walk-In Riverside Jiangnan Teahouse (10.8m x 8.2m, 100% open walkthrough!)
+    mb = MeshBuilder("cz_teahouse_pavilion", MATS)
+    mb.add_box((0.0, 0.0, 0.10), (11.0, 8.4, 0.24), 5, uv_tile=3.0)  # Bluestone floor deck
+    for px in (-4.8, -1.6, 1.6, 4.8):
+        for py in (-3.6, 3.6):
+            mb.add_cyl((px, py, 2.15), 0.16, 0.15, 4.0, 10, 3)
+            mb.add_cyl((px, py, 0.28), 0.24, 0.20, 0.22, 8, 5)
+    # Overhead carved timber eaves beams + sweeping dark-tile roof + crimson plaque
+    mb.add_box((0.0, -3.6, 3.85), (10.0, 0.28, 0.30), 3)
+    mb.add_box((0.0,  3.6, 3.85), (10.0, 0.28, 0.30), 3)
+    mb.add_pitched_roof((0.0, 0.0, 4.10), 11.2, 8.6, 2.15, overhang=0.95, mat_tile=1, mat_trim=3)
+    mb.add_box((0.0, -3.72, 3.55), (3.2, 0.14, 0.72), 6)
+    mb.add_box((0.0, -3.78, 3.55), (2.8, 0.08, 0.48), 7)
+    # Tea counter + gleaming copper stove/kettle on East bay + 3 round tea tables with benches & porcelain cups!
+    mb.add_box((3.2, 1.8, 0.65), (2.8, 0.85, 0.92), 2, uv_tile=1.8)
+    mb.add_cyl((4.1, 1.8, 1.28), 0.24, 0.20, 0.32, 10, 7)  # Copper tea kettle
+    mb.add_cyl((2.6, 1.8, 1.24), 0.16, 0.14, 0.24, 10, 21) # Blue-white porcelain tea jar
+    for tx, ty in ((-2.8, -1.0), (0.2, -1.2), (-1.4, 1.6)):
+        mb.add_cyl((tx, ty, 0.56), 0.68, 0.68, 0.10, 12, 2)
+        mb.add_cyl((tx, ty, 0.32), 0.14, 0.18, 0.52, 8, 3)
+        mb.add_cyl((tx + 0.18, ty - 0.10, 0.68), 0.10, 0.09, 0.14, 8, 21)
+        mb.add_cyl((tx - 0.18, ty + 0.12, 0.66), 0.06, 0.05, 0.08, 8, 21)
+        for bx_o in (-0.95, 0.95):
+            mb.add_box((tx + bx_o, ty, 0.34), (0.36, 0.82, 0.08), 2)
+            mb.add_box((tx + bx_o, ty, 0.18), (0.28, 0.66, 0.28), 3)
+    for lx in (-3.2, 0.0, 3.2):
+        mb.add_sphere((lx, -3.85, 3.25), (0.22, 0.22, 0.28), 10, 6, 8)
+    built.append(mb.finalize(ground_to_zero=True))
+
+    # 5h. cz_water_opera_stage — Open Walk-In Lakeside Ancient Opera Stage (水上古戏台水榭, 10.0m x 8.2m!)
+    mb = MeshBuilder("cz_water_opera_stage", MATS)
+    mb.add_box((0.0, 0.0, -0.35), (10.2, 8.4, 1.80), 4, uv_tile=2.8)  # Deep stone pier base up to Z=0.55m
+    mb.add_box((0.0, 0.0, 0.58), (9.8, 8.0, 0.12), 2, uv_tile=2.6)    # Polished wooden stage deck
+    # Front stone steps on -Y side descending smoothly to Z=0.0
+    for si in range(3):
+        mb.add_box((0.0, -4.35 - si * 0.42, 0.42 - si * 0.16), (3.4, 0.46, 0.18), 5)
+    # 6 crimson stage pillars + carved wooden backdrop screen on +Y edge
+    for px in (-4.3, 0.0, 4.3):
+        mb.add_cyl((px, 3.55, 2.65), 0.18, 0.17, 4.1, 10, 6)
+    for px in (-4.3, 4.3):
+        mb.add_cyl((px, -3.55, 2.65), 0.18, 0.17, 4.1, 10, 6)
+        mb.add_cyl((px, 0.0, 2.65), 0.16, 0.15, 4.1, 10, 6)
+    mb.add_box((0.0, 3.45, 2.25), (7.8, 0.24, 3.20), 3, uv_tile=2.4)  # Carved opera screen
+    mb.add_box((0.0, 3.30, 2.45), (5.2, 0.12, 1.85), 6)
+    mb.add_box((0.0, 3.24, 2.45), (4.6, 0.08, 1.35), 7)
+    mb.add_pitched_roof((0.0, 0.0, 4.70), 10.4, 8.6, 2.05, overhang=0.90, mat_tile=1, mat_trim=7)
+    mb.add_pitched_roof((0.0, 0.0, 6.20), 6.8, 5.2, 1.25, overhang=0.55, mat_tile=1, mat_trim=7)
+    for lx in (-2.8, 2.8):
+        mb.add_sphere((lx, -3.75, 3.85), (0.24, 0.24, 0.30), 10, 6, 8)
+    built.append(mb.finalize(ground_to_zero=False))
+
+    # 5i. cz_watchtower_pavilion — Walk-In Climbable 2-Story Riverside Overlook Pavilion (望江揽胜双层古亭, 2F at Z=3.50m!)
+    mb = MeshBuilder("cz_watchtower_pavilion", MATS)
+    mb.add_box((0.0, 0.0, 0.12), (8.8, 8.8, 0.26), 5, uv_tile=2.8)
+    # 1F 4 stout corner stone-base crimson columns + mid-span columns
+    for px in (-3.6, 3.6):
+        for py in (-3.6, 3.6):
+            mb.add_cyl((px, py, 3.45), 0.22, 0.19, 6.6, 12, 6)
+            mb.add_cyl((px, py, 0.32), 0.34, 0.28, 0.34, 8, 5)
+    # 2F Solid timber viewing deck at Z=3.50m (open cutout on East edge X=[1.8..3.5], Y=[-3.2..+2.8] for stairs!)
+    mb.add_box((-0.95, 0.0, 3.40), (5.9, 8.0, 0.22), 2, uv_tile=2.6)
+    mb.add_box(( 2.95, 3.2, 3.40), (2.2, 1.8, 0.22), 2, uv_tile=1.6)
+    # Walkable timber staircase rising cleanly from (X=2.6, Y=-3.6, Z=0.22) up to 2F landing (X=2.6, Y=+2.4, Z=3.50)!
+    st_steps = 12
+    for si in range(st_steps):
+        t = (si + 0.5) / float(st_steps)
+        sy = -3.3 + t * 5.4
+        sz = 0.26 + t * 3.16
+        mb.add_box((2.65, sy, sz), (1.75, 0.50, 0.16), 2, uv_tile=1.4)
+    # 2F wraparound crimson wooden balustrade railings (leaving stair arrival clear!)
+    mb.add_box((-3.85, 0.0, 3.98), (0.16, 7.8, 0.92), 6)
+    mb.add_box(( 0.0,  3.85, 3.98), (7.8, 0.16, 0.92), 6)
+    mb.add_box((-0.95, -3.85, 3.98), (5.8, 0.16, 0.92), 6)
+    mb.add_box(( 3.85,  0.35, 3.98), (0.16, 7.1, 0.92), 6)
+    # Double-tier soaring Jiangnan watchtower roof!
+    mb.add_pitched_roof((0.0, 0.0, 6.65), 9.4, 9.4, 2.25, overhang=1.05, mat_tile=1, mat_trim=7)
+    mb.add_cyl((0.0, 0.0, 8.95), 0.35, 0.08, 0.85, 8, 7)
+    for lx, ly in ((-3.8, -3.8), (3.8, -3.8), (-3.8, 3.8), (3.8, 3.8)):
+        mb.add_sphere((lx, ly, 6.05), (0.24, 0.24, 0.30), 10, 6, 8)
+    built.append(mb.finalize(ground_to_zero=True))
+
+    # 5j. cz_open_boatshop — Open Walk-In Timber Boatbuilding Workshop (10.4m x 7.4m, open 3 sides!)
+    mb = MeshBuilder("cz_open_boatshop", MATS)
+    mb.add_box((0.0, 0.0, 0.08), (10.6, 7.6, 0.18), 5, uv_tile=2.8)
+    for px in (-4.8, 0.0, 4.8):
+        for py in (-3.3, 3.3):
+            mb.add_cyl((px, py, 2.15), 0.18, 0.17, 4.1, 10, 3)
+    mb.add_box((0.0, 3.45, 2.05), (10.0, 0.32, 3.80), 2, uv_tile=2.8)  # Single timber back wall
+    mb.add_pitched_roof((0.0, 0.0, 4.20), 10.8, 7.8, 1.95, overhang=0.75, mat_tile=1, mat_trim=3)
+    # Boatbuilder's wooden workbench + keel timber ribs under construction!
+    mb.add_box((-2.4, 2.2, 0.56), (3.4, 0.95, 0.92), 2, uv_tile=1.8)
+    mb.add_box(( 2.4, 0.2, 0.45), (3.8, 1.45, 0.42), 3, uv_tile=1.8)  # Keel cradle & timber planks
+    for rx in (1.1, 1.9, 2.7, 3.5):
+        mb.add_box((rx, 0.2, 0.82), (0.14, 1.55, 0.52), 2)
+    built.append(mb.finalize(ground_to_zero=True))
+
+    # 5k. cz_market_stall — Vibrant Jiangnan Waterfront Market Stall (3.6m x 2.0m, indigo cloth awning + produce counter!)
+    mb = MeshBuilder("cz_market_stall", MATS)
+    for px in (-1.65, 1.65):
+        for py in (-0.85, 0.85):
+            mb.add_cyl((px, py, 1.25), 0.075, 0.070, 2.50, 8, 3)
+    mb.add_box((0.0, 0.0, 0.55), (3.25, 1.45, 0.88), 2, uv_tile=1.8)
+    mb.add_box((0.0, 0.0, 1.02), (3.40, 1.62, 0.10), 3)
+    mb.add_box((0.0, 0.0, 2.48), (3.75, 2.35, 0.10), 20, (-14, 0, 0), uv_tile=1.6)  # Sloped indigo cloth awning!
+    for bx in (-1.0, 0.0, 1.0):
+        mb.add_cyl((bx, -0.15, 1.18), 0.34, 0.26, 0.24, 10, 10)
+    mb.add_sphere((0.0, -1.05, 2.15), (0.18, 0.18, 0.22), 10, 6, 8)
+    built.append(mb.finalize(ground_to_zero=True))
+
+    # 5l. cz_drying_net — Riverside Timber Fishing-Net Drying Frame (3.4m wide x 2.2m tall)
+    mb = MeshBuilder("cz_drying_net", MATS)
+    for sx in (-1.55, 1.55):
+        mb.add_tube((sx, -0.55, 0.0), (sx, 0.0, 2.25), 0.07, 0.06, 8, 3)
+        mb.add_tube((sx,  0.55, 0.0), (sx, 0.0, 2.25), 0.07, 0.06, 8, 3)
+    mb.add_tube((-1.75, 0.0, 2.18), (1.75, 0.0, 2.18), 0.06, 0.06, 8, 10)
+    # Draped fishing net curtain
+    mb.add_box((0.0, 0.0, 1.28), (2.75, 0.06, 1.68), 20, (8, 0, 0), uv_tile=2.4)
+    built.append(mb.finalize(ground_to_zero=True))
+
+    # 5m. cz_wildflower_patch — Lush Jiangnan Riverbank Wildflower & Sedge Cluster (for SoftFlora bending!)
+    mb = MeshBuilder("cz_wildflower_patch", MATS)
+    for i in range(14):
+        ang = i * 2.39996
+        rad = 0.12 + (i % 4) * 0.14
+        bx, by = math.cos(ang) * rad, math.sin(ang) * rad
+        h = 0.52 + (i % 3) * 0.16
+        tx, ty = bx + math.cos(ang) * 0.18, by + math.sin(ang) * 0.18
+        mb.add_tube((bx, by, 0.0), (tx, ty, h), 0.022, 0.010, 5, 17)
+        if i % 2 == 0:
+            mb.add_sphere((tx, ty, h + 0.04), (0.075, 0.075, 0.055), 7, 5, 22 if i % 4 == 0 else 13)
+    built.append(mb.finalize(ground_to_zero=True))
+
+    # 6. cz_canal_lock_gate — East Ancient Stone & Timber Canal Lock Gate (deep-rooted piers extending -2.0m into canal bed!)
     mb = MeshBuilder("cz_canal_lock_gate", MATS)
-    # Twin massive mossy stone lock piers at X = -5.4 and +5.4
+    # Twin massive mossy stone lock piers at X = -5.4 and +5.4, reaching from Z=-2.0m (riverbed!) to Z=+5.5m!
     for sx in (-5.4, 5.4):
-        mb.add_box((sx, 0, 2.75), (3.4, 5.6, 5.50), 4, uv_tile=2.8)
-        mb.add_box((sx, 0, 5.62), (3.7, 5.9, 0.30), 5, uv_tile=2.4)
+        mb.add_box((sx, 0, 1.75), (3.6, 5.8, 7.50), 4, uv_tile=2.8)
+        mb.add_box((sx, 0, 5.62), (3.9, 6.1, 0.30), 5, uv_tile=2.4)
         # Twin heavy red-timber winch columns on top of each pier
         for py in (-1.5, 1.5):
             mb.add_cyl((sx, py, 7.15), 0.24, 0.22, 3.0, 12, 6)
@@ -570,10 +847,9 @@ def build_port_library(out_glb: Path, ph_dir: Path | None, preview_png: Path | N
     mb.add_box((0, 0, 8.65), (14.4, 3.8, 0.45), 3, uv_tile=2.4)
     mb.add_pitched_roof((0, 0, 8.85), 14.6, 3.8, 1.35, overhang=0.55, mat_tile=1, mat_trim=7)
     mb.add_cyl((0, 0, 7.65), 0.34, 0.34, 9.4, 14, 11, (0, 90, 0))
-    # Walkable stone-timber parapet catwalk deck on top of piers (Z = 1.65m bridge level!)
     for sx in (-5.4, 5.4):
         mb.add_sphere((sx, -2.95, 5.15), (0.24, 0.24, 0.30), 10, 6, 8)
-    built.append(mb.finalize())
+    built.append(mb.finalize(ground_to_zero=False))
 
     # 7. cz_lock_gate_leaf — Heavy iron-bound timber canal sluice gate (8.0m wide x 4.4m tall)
     mb = MeshBuilder("cz_lock_gate_leaf", MATS)
@@ -603,35 +879,186 @@ def build_port_library(out_glb: Path, ph_dir: Path | None, preview_png: Path | N
     mb.add_cyl((0, 0, 6.42), 0.18, 0.04, 0.34, 8, 7)
     built.append(mb.finalize())
 
-    # 9. cz_wooden_footbridge — Walkable Gentle Arched Jiangnan Timber Footbridge (14.0m long along X x 4.2m wide!)
+    # 9a. cz_wooden_footbridge — Walkable Arched Jiangnan Timber Footbridge (14.0m along X x 4.2m wide)
+    # Z=0.0 aligns EXACTLY with LAND_Y=1.10m; stone abutments & timber riverbed pilings plunge to Z=-2.10m!
     mb = MeshBuilder("cz_wooden_footbridge", MATS)
-    segs = 12
+    segs = 14
     span = 14.0
     width = 4.2
     arch_h = 0.85
     for i in range(segs):
         t0 = i / float(segs)
         t1 = (i + 1) / float(segs)
-        tm = 0.5 * (t0 + t1)
         x0, x1 = (t0 - 0.5) * span, (t1 - 0.5) * span
         z0 = math.sin(t0 * math.pi) * arch_h
         z1 = math.sin(t1 * math.pi) * arch_h
         xm, zm = 0.5 * (x0 + x1), 0.5 * (z0 + z1)
         seg_len = math.hypot(x1 - x0, z1 - z0) + 0.08
         pitch_deg = -math.degrees(math.atan2(z1 - z0, x1 - x0))
-        mb.add_box((xm, 0, zm + 0.10), (seg_len, width, 0.22), 2, (0, pitch_deg, 0), uv_tile=2.2)
-        # Side wooden girder + safety handrails
+        mb.add_box((xm, 0, zm - 0.04), (seg_len, width, 0.24), 2, (0, pitch_deg, 0), uv_tile=2.2)
         for sy in (-width * 0.48, width * 0.48):
-            mb.add_box((xm, sy, zm + 0.18), (seg_len, 0.20, 0.36), 3, (0, pitch_deg, 0), uv_tile=2.0)
-            mb.add_box((xm, sy, zm + 0.96), (seg_len, 0.12, 0.12), 6, (0, pitch_deg, 0))
+            mb.add_box((xm, sy, zm + 0.06), (seg_len, 0.22, 0.40), 3, (0, pitch_deg, 0), uv_tile=2.0)
+            mb.add_box((xm, sy, zm + 0.90), (seg_len, 0.13, 0.13), 6, (0, pitch_deg, 0))
+            mb.add_box((xm, sy, zm + 0.48), (seg_len, 0.08, 0.08), 3, (0, pitch_deg, 0))
             if i % 2 == 0:
-                mb.add_box((x0, sy, z0 + 0.58), (0.14, 0.14, 0.92), 6)
-    # 4 mossy stone bridge-head abutment pillars + lanterns
-    for sx in (-span * 0.5, span * 0.5):
+                mb.add_box((x0, sy, z0 + 0.50), (0.14, 0.14, 0.92), 6)
+    # Solid sloped wooden approach ramps embedding cleanly into both dry banks (zero step lip!)
+    for sgn in (-1.0, 1.0):
+        mb.add_box((sgn * (span * 0.5 + 0.65), 0, -0.14), (1.50, width + 0.16, 0.26), 2, (0, sgn * 8.0, 0), uv_tile=2.0)
+        # Deep-rooted stone bank abutments plunging down to Z=-2.10m!
+        mb.add_box((sgn * (span * 0.5 - 0.25), 0, -1.08), (1.80, width + 0.55, 2.08), 4, uv_tile=2.4)
         for sy in (-width * 0.48, width * 0.48):
-            mb.add_box((sx, sy, 0.65), (0.44, 0.44, 1.30), 4)
-            mb.add_sphere((sx, sy, 1.48), (0.18, 0.18, 0.22), 10, 6, 8)
-    built.append(mb.finalize())
+            mb.add_box((sgn * (span * 0.5), sy, 0.58), (0.44, 0.44, 1.28), 4)
+            mb.add_sphere((sgn * (span * 0.5), sy, 1.40), (0.18, 0.18, 0.22), 10, 6, 8)
+    # 2 pairs of heavy cross-braced timber riverbed support pilings (reaching Z=-2.15m into canal bed!)
+    for px in (-3.6, 3.6):
+        z_arch = math.sin(((px / span) + 0.5) * math.pi) * arch_h
+        mb.add_box((px, 0, z_arch - 0.30), (0.34, width + 0.10, 0.30), 3, uv_tile=1.8)
+        for sy in (-width * 0.40, 0.0, width * 0.40):
+            mb.add_cyl((px, sy, (z_arch - 0.30 - 2.15) * 0.5), 0.16, 0.19, (z_arch - 0.30) + 2.15, 10, 3)
+        mb.add_tube((px, -width * 0.40, -1.45), (px, width * 0.40, z_arch - 0.35), 0.09, 0.09, 8, 3)
+        mb.add_tube((px, width * 0.40, -1.45), (px, -width * 0.40, z_arch - 0.35), 0.09, 0.09, 8, 3)
+    built.append(mb.finalize(ground_to_zero=False))
+
+    # 9b. cz_stone_arch_bridge — Grand Jiangnan Masoned Bluestone Arch Bridge (14.0m along X x 4.2m wide, deep abutments!)
+    mb = MeshBuilder("cz_stone_arch_bridge", MATS)
+    segs = 14
+    span = 14.0
+    width = 4.2
+    arch_h = 0.95
+    for i in range(segs):
+        t0 = i / float(segs)
+        t1 = (i + 1) / float(segs)
+        x0, x1 = (t0 - 0.5) * span, (t1 - 0.5) * span
+        z0 = math.sin(t0 * math.pi) * arch_h
+        z1 = math.sin(t1 * math.pi) * arch_h
+        xm, zm = 0.5 * (x0 + x1), 0.5 * (z0 + z1)
+        seg_len = math.hypot(x1 - x0, z1 - z0) + 0.08
+        pitch_deg = -math.degrees(math.atan2(z1 - z0, x1 - x0))
+        # Bluestone roadway deck + thick arched stone spandrel fascia
+        mb.add_box((xm, 0, zm - 0.08), (seg_len, width, 0.34), 5, (0, pitch_deg, 0), uv_tile=2.2)
+        # Solid masonry spandrel fill near both banks (creating crisp Jiangnan arched bridge silhouette!)
+        dist_center = abs(xm) / (span * 0.5)
+        if dist_center > 0.36:
+            drop_h = max(0.35, (dist_center - 0.30) * 3.1)
+            mb.add_box((xm, 0, zm - 0.22 - drop_h * 0.5), (seg_len + 0.06, width + 0.14, drop_h), 4, uv_tile=2.4)
+        # Carved bluestone parapet walls & lotus-finial balustrade posts
+        for sy in (-width * 0.48, width * 0.48):
+            mb.add_box((xm, sy, zm + 0.36), (seg_len, 0.24, 0.68), 5, (0, pitch_deg, 0), uv_tile=2.0)
+            mb.add_box((xm, sy, zm + 0.78), (seg_len, 0.30, 0.14), 4, (0, pitch_deg, 0), uv_tile=1.8)
+            if i % 2 == 0:
+                mb.add_box((x0, sy, z0 + 0.48), (0.28, 0.32, 0.96), 5)
+                mb.add_sphere((x0, sy, z0 + 1.06), (0.14, 0.14, 0.16), 8, 6, 6)
+    for sgn in (-1.0, 1.0):
+        mb.add_box((sgn * (span * 0.5 + 0.70), 0, -0.14), (1.60, width + 0.20, 0.28), 5, (0, sgn * 8.0, 0), uv_tile=2.0)
+        mb.add_box((sgn * (span * 0.5 - 0.20), 0, -1.08), (2.20, width + 0.68, 2.15), 4, uv_tile=2.6)
+        for sy in (-width * 0.48, width * 0.48):
+            mb.add_box((sgn * (span * 0.5), sy, 0.65), (0.50, 0.50, 1.38), 5)
+            mb.add_sphere((sgn * (span * 0.5), sy, 1.52), (0.20, 0.20, 0.24), 10, 6, 8)
+    built.append(mb.finalize(ground_to_zero=False))
+
+    # 9c. cz_wooden_pier_mod — Wide Walkable Jiangnan Timber Ferry Pier (4.2m wide x 6.8m long along -Y, Z=0.0 flush with bank!)
+    mb = MeshBuilder("cz_wooden_pier_mod", MATS)
+    # Main weathered plank deck extending from Y=+0.6 (embedded into quay!) to Y=-6.6 out over the canal
+    mb.add_box((0, -3.0, -0.10), (4.20, 7.20, 0.22), 2, uv_tile=2.2)
+    # Longitudinal timber stringers & edge curbs
+    for sx in (-1.98, 1.98):
+        mb.add_box((sx, -3.0, 0.06), (0.20, 7.10, 0.14), 3, uv_tile=2.0)
+        mb.add_box((sx * 0.85, -3.0, -0.30), (0.22, 6.80, 0.24), 3, uv_tile=2.0)
+    # 8 heavy timber pilings plunging to Z=-2.10m deep into canal bed + mooring bollards + dock lanterns!
+    for py in (-0.8, -2.7, -4.6, -6.3):
+        mb.add_box((0, py, -0.32), (4.0, 0.22, 0.24), 3, uv_tile=1.8)
+        for sx in (-1.82, 1.82):
+            top_z = 0.72 if py in (-0.8, -6.3) else 0.42
+            h = top_z + 2.10
+            mb.add_cyl((sx, py, (top_z - 2.10) * 0.5), 0.17, 0.16, h, 10, 3)
+            # Mooring cleat cap
+            mb.add_cyl((sx, py, top_z + 0.05), 0.20, 0.18, 0.08, 10, 11)
+    # Pair of tall wooden dock lamp posts at outer pier corners
+    for sx in (-1.82, 1.82):
+        mb.add_cyl((sx, -6.3, 1.35), 0.09, 0.08, 2.70, 10, 3)
+        mb.add_box((sx, -6.3, 2.68), (0.48, 0.48, 0.10), 1)
+        mb.add_sphere((sx, -6.3, 2.38), (0.20, 0.20, 0.24), 10, 6, 8)
+    built.append(mb.finalize(ground_to_zero=False))
+
+    # 9d. cz_sampan_boat — 100% Authentic Closed-Hull Jiangnan Black-Awning Sampan (乌篷船, 5.8m along X, ZERO floating awning!)
+    mb = MeshBuilder("cz_sampan_boat", MATS)
+    s_stations = [
+        (-2.90, 0.16, 0.10, 0.78, 1.12),
+        (-2.15, 0.62, 0.44, 0.24, 0.88),
+        (-1.25, 0.86, 0.64, 0.04, 0.74),
+        ( 0.00, 0.90, 0.68, 0.00, 0.72),
+        ( 1.25, 0.86, 0.64, 0.04, 0.74),
+        ( 2.15, 0.64, 0.46, 0.24, 0.88),
+        ( 2.90, 0.22, 0.14, 0.76, 1.10),
+    ]
+    s_rings = []
+    for x, wt, wb, zb, zt in s_stations:
+        s_rings.append([
+            mb.bm.verts.new(Vector((x, -wb, zb))),
+            mb.bm.verts.new(Vector((x,  wb, zb))),
+            mb.bm.verts.new(Vector((x,  wt, zt))),
+            mb.bm.verts.new(Vector((x, -wt, zt))),
+        ])
+    for i in range(len(s_rings) - 1):
+        r0, r1 = s_rings[i], s_rings[i + 1]
+        for k in range(4):
+            nk = (k + 1) % 4
+            if k == 2:
+                continue  # Leave open top cockpit interior (covered by floorboards & canopy!)
+            f = mb.bm.faces.new((r0[k], r1[k], r1[nk], r0[nk]))
+            f.material_index = 3 if k in (1, 3) else 2
+            for lp in f.loops:
+                lp[mb.uv].uv = (lp.vert.co.x / 1.8, lp.vert.co.z / 1.4)
+    # Close bow & stern transoms cleanly + fore/aft wooden decks + cockpit floorboards + benches!
+    for r_end, rev in ((s_rings[0], True), (s_rings[-1], False)):
+        verts_f = (r_end[3], r_end[2], r_end[1], r_end[0]) if rev else (r_end[0], r_end[1], r_end[2], r_end[3])
+        f = mb.bm.faces.new(verts_f)
+        f.material_index = 3
+        for lp in f.loops:
+            lp[mb.uv].uv = (lp.vert.co.y, lp.vert.co.z)
+    # Interior cockpit floorboards & solid bow/stern deck triangles
+    mb.add_box((0.0, 0.0, 0.22), (3.40, 1.24, 0.10), 2, uv_tile=1.6)
+    mb.add_box((-2.10, 0.0, 0.74), (1.25, 0.96, 0.12), 2, (0, -14, 0), uv_tile=1.6)
+    mb.add_box(( 2.10, 0.0, 0.74), (1.25, 0.96, 0.12), 2, (0,  14, 0), uv_tile=1.6)
+    for bx in (-1.05, 0.95):
+        mb.add_box((bx, 0.0, 0.50), (0.36, 1.54, 0.08), 2, uv_tile=1.4)
+    # Thick timber gunwale rub-rails along both hull edges (canopy seats directly into these!)
+    for sy in (-0.84, 0.84):
+        mb.add_box((0.0, sy, 0.72), (3.30, 0.10, 0.10), 3, uv_tile=1.6)
+    # CONTINUOUS SOLID WOVEN BLACK-BAMBOO ARCHED CANOPY (乌篷) seated directly at Z=0.66 INSIDE the gunwales!
+    arch_segs = 12
+    canopy_r_y = 0.85
+    canopy_r_z = 0.96
+    canopy_z0 = 0.66
+    for sec_x0, sec_x1, scale_r in ((-1.38, -0.44, 1.00), (-0.48, 0.48, 1.04), (0.44, 1.26, 0.98)):
+        rx = 0.5 * (sec_x0 + sec_x1)
+        rl = abs(sec_x1 - sec_x0) + 0.04
+        for s_i in range(arch_segs):
+            a0 = (s_i / float(arch_segs)) * math.pi
+            a1 = ((s_i + 1) / float(arch_segs)) * math.pi
+            am = 0.5 * (a0 + a1)
+            y0, z0 = math.cos(a0) * canopy_r_y * scale_r, canopy_z0 + math.sin(a0) * canopy_r_z * scale_r
+            y1, z1 = math.cos(a1) * canopy_r_y * scale_r, canopy_z0 + math.sin(a1) * canopy_r_z * scale_r
+            ym, zm = 0.5 * (y0 + y1), 0.5 * (z0 + z1)
+            arc_l = math.hypot(y1 - y0, z1 - z0) + 0.04
+            roll_deg = math.degrees(math.atan2(z1 - z0, y1 - y0))
+            mb.add_box((rx, ym, zm), (rl, arc_l, 0.08), 10, (roll_deg, 0, 0), uv_tile=1.5)
+    # 4 arched dark-bamboo structural hoop ribs wrapping the canopy snugly into the hull gunwales!
+    for rib_x in (-1.36, -0.46, 0.46, 1.24):
+        for s_i in range(arch_segs):
+            a0 = (s_i / float(arch_segs)) * math.pi
+            a1 = ((s_i + 1) / float(arch_segs)) * math.pi
+            p0 = (rib_x, math.cos(a0) * (canopy_r_y + 0.03), canopy_z0 + math.sin(a0) * (canopy_r_z + 0.04))
+            p1 = (rib_x, math.cos(a1) * (canopy_r_y + 0.03), canopy_z0 + math.sin(a1) * (canopy_r_z + 0.04))
+            mb.add_tube(p0, p1, 0.036, 0.036, 6, 3)
+    # Bow low lantern post anchored solidly in bow deck + stern sculling oar (摇橹)!
+    mb.add_cyl((-2.22, 0.0, 1.18), 0.042, 0.035, 0.90, 8, 3)
+    mb.add_tube((-2.22, 0.0, 1.58), (-2.46, 0.0, 1.54), 0.025, 0.022, 6, 3)
+    mb.add_sphere((-2.46, 0.0, 1.38), (0.14, 0.14, 0.18), 10, 6, 8)
+    mb.add_tube((1.75, 0.35, 0.88), (3.45, 0.65, 0.42), 0.042, 0.032, 8, 2)  # Stern bamboo sculling oar!
+    mb.add_box((3.52, 0.67, 0.38), (0.72, 0.18, 0.04), 2, (12, 16, 8))
+    built.append(mb.finalize(ground_to_zero=True))
 
     # 10. cz_cargo_crane — Traditional Waterfront Timber A-Frame Cargo Derrick (6.8m tall)
     mb = MeshBuilder("cz_cargo_crane", MATS)
@@ -643,7 +1070,7 @@ def build_port_library(out_glb: Path, ph_dir: Path | None, preview_png: Path | N
     mb.add_box((0, -3.4, 2.75), (1.15, 1.15, 1.05), 2, uv_tile=1.6)  # Suspended wooden cargo crate
     built.append(mb.finalize())
 
-    # 11. cz_cargo_barge — 10.4m Jiangnan Wooden Canal Grain Barge (oriented along X!)
+    # 11. cz_cargo_barge — 10.4m Closed-Hull Jiangnan Wooden Canal Grain Barge (oriented along X!)
     mb = MeshBuilder("cz_cargo_barge", MATS)
     stations = [
         (-5.2, 0.65, 0.40, 0.95, 1.65),
@@ -668,13 +1095,50 @@ def build_port_library(out_glb: Path, ph_dir: Path | None, preview_png: Path | N
             f.material_index = 3 if k in (0, 1, 3) else 2
             for lp in f.loops:
                 lp[mb.uv].uv = (lp.vert.co.x / 2.5, lp.vert.co.y / 2.5)
-    # Stern boatman cabin + black bamboo canopy + grain deck boxes
-    mb.add_box((-2.4, 0, 1.85), (2.6, 2.6, 1.35), 2, uv_tile=2.0)
-    mb.add_box((-2.4, 0, 2.62), (2.9, 2.9, 0.24), 10)
-    mb.add_box((1.3, 0, 1.58), (3.2, 2.4, 0.86), 2, uv_tile=1.8)
+    # Close bow & stern hull transoms cleanly (zero hollow tube!)
+    for r_end, rev in ((rings[0], True), (rings[-1], False)):
+        vf = (r_end[3], r_end[2], r_end[1], r_end[0]) if rev else (r_end[0], r_end[1], r_end[2], r_end[3])
+        f = mb.bm.faces.new(vf)
+        f.material_index = 3
+        for lp in f.loops:
+            lp[mb.uv].uv = (lp.vert.co.y / 2.0, lp.vert.co.z / 2.0)
+    # Stern boatman cabin + curved woven dark-bamboo roof + warm cabin windows + stacked timber cargo!
+    mb.add_box((-2.4, 0, 1.78), (2.6, 2.5, 1.25), 2, uv_tile=2.0)
+    for sy_w in (-1.28, 1.28):
+        mb.add_box((-2.4, sy_w, 1.85), (1.10, 0.10, 0.56), 3)
+        mb.add_box((-2.4, sy_w + (0.04 if sy_w > 0 else -0.04), 1.85), (0.88, 0.06, 0.42), 16)
+    for s_i in range(8):
+        a0 = (s_i / 8.0) * math.pi
+        a1 = ((s_i + 1) / 8.0) * math.pi
+        y0, z0 = math.cos(a0) * 1.48, 2.34 + math.sin(a0) * 0.62
+        y1, z1 = math.cos(a1) * 1.48, 2.34 + math.sin(a1) * 0.62
+        ym, zm = 0.5 * (y0 + y1), 0.5 * (z0 + z1)
+        mb.add_box((-2.4, ym, zm), (2.95, math.hypot(y1 - y0, z1 - z0) + 0.05, 0.12), 10, (math.degrees(math.atan2(z1 - z0, y1 - y0)), 0, 0), uv_tile=1.6)
+    mb.add_box((1.3, 0, 1.54), (3.1, 2.3, 0.78), 2, uv_tile=1.8)
+    mb.add_box((1.3, 0, 2.02), (2.6, 1.9, 0.24), 10, uv_tile=1.6)  # Tarp cover over grain cargo
     mb.add_cyl((4.4, 0, 1.75), 0.14, 0.12, 0.85, 10, 3)
     mb.add_sphere((4.4, 0, 2.38), (0.20, 0.20, 0.24), 10, 6, 8)
     built.append(mb.finalize())
+
+    # 11b. cz_rice_tuft — Authentic Curved Multi-Blade Jiangnan Rice Paddy Seedling Tuft (replaces blocky green boxes!)
+    mb = MeshBuilder("cz_rice_tuft", MATS)
+    for i in range(9):
+        ang = (i / 9.0) * math.tau + (i % 3) * 0.22
+        r_mid = 0.10 + (i % 3) * 0.06
+        r_tip = 0.24 + (i % 4) * 0.08
+        h_mid = 0.36 + (i % 3) * 0.08
+        h_tip = 0.64 + (i % 3) * 0.10
+        cx, cy = math.cos(ang), math.sin(ang)
+        mb.add_tube((cx * 0.03, cy * 0.03, 0.0), (cx * r_mid, cy * r_mid, h_mid), 0.026, 0.018, 5, 17)
+        mb.add_tube((cx * r_mid, cy * r_mid, h_mid), (cx * r_tip, cy * r_tip, h_tip), 0.018, 0.006, 5, 18 if i % 3 == 0 else 17)
+    built.append(mb.finalize())
+
+    # 11c. cz_coast_rock — Sculpted 3D Mossy Shoreline Granite Boulder Cluster (1.65m tall, deep -0.6m skirt!)
+    mb = MeshBuilder("cz_coast_rock", MATS)
+    mb.add_sphere((0.0, 0.0, 0.45), (1.75, 1.35, 1.15), 10, 7, 4)
+    mb.add_sphere((1.15, 0.45, 0.22), (1.05, 0.95, 0.78), 9, 6, 5)
+    mb.add_sphere((-1.10, -0.35, 0.18), (0.95, 0.85, 0.72), 9, 6, 4)
+    built.append(mb.finalize(ground_to_zero=False))
 
     # 12. cz_lotus_cluster — Lush Jiangnan Lotus Pads & Pink Blossoms (floats cleanly at Z=0!)
     mb = MeshBuilder("cz_lotus_cluster", MATS)
@@ -708,20 +1172,17 @@ def build_port_library(out_glb: Path, ph_dir: Path | None, preview_png: Path | N
             mb.add_cyl((bx + lean_x * 0.92, by + lean_y * 0.92, h * 0.88), 0.048, 0.044, 0.32, 8, 15)
     built.append(mb.finalize())
 
-    # 14. Import & dress Poly Haven CC0 1K Water-Town Models (when --polyhaven-dir is provided!)
+    # 14. Import & dress Poly Haven CC0 1K Water-Town Models (barrels, baskets, sacks, lanterns, trucks, lifebuoys, wine pots!)
+    # Note: cz_sampan_boat, cz_wooden_pier_mod & cz_coast_rock are now custom-engineered above with exact water-town scale & zero floating canopy!
     ph_models = ph_dir / "models" if ph_dir and (ph_dir / "models").exists() else None
     if ph_models:
         specs = [
-            ("modular_wooden_pier", "cz_wooden_pier_mod", 7.8, 3200, 0.0, None, None),
-            ("ship_pinnace",        "cz_sampan_boat",     6.2, 3400, 0.0, None, None),
             ("Barrel_01",           "cz_barrel_cluster",  1.05, 900, 0.0, None, None),
             ("wicker_basket_02",    "cz_wicker_basket",   0.76, 950, 0.0, None, None),
             ("compost_bags",        "cz_grain_sacks",     1.45, 1100, 0.0, (0.86, 0.78, 0.62), None),
-            ("Lantern_01",          "cz_dock_lantern",    0.58, 950, 0.0, None, (1.0, 0.72, 0.28)),
             ("hand_truck",          "cz_hand_truck",      1.35, 1100, 0.0, None, None),
             ("lifebuoy",            "cz_lifebuoy",        0.82, 700, 0.0, None, None),
             ("ceramic_pot",         "cz_wine_pot",        0.88, 900, 0.0, None, None),
-            ("coast_rocks_01",      "cz_coast_rock",      4.6, 1600, 0.0, None, None),
         ]
         for slug, name, dim, max_t, rotz, tint, emit in specs:
             gp = ph_models / slug / f"{slug}_1k.gltf"
@@ -729,36 +1190,6 @@ def build_port_library(out_glb: Path, ph_dir: Path | None, preview_png: Path | N
             if obj is None:
                 print(f"  [WARN] Missing Poly Haven model {gp}, skipping", flush=True)
                 continue
-            # Dress ship_pinnace into an iconic Jiangnan Black-Awning Sampan (乌篷船)!
-            if name == "cz_sampan_boat":
-                canopy = MeshBuilder("cz_sampan_canopy_tmp", MATS)
-                pts = [obj.matrix_world @ Vector(c) for c in obj.bound_box]
-                sx = max(p.x for p in pts) - min(p.x for p in pts)
-                sy = max(p.y for p in pts) - min(p.y for p in pts)
-                sz = max(p.z for p in pts) - min(p.z for p in pts)
-                long_x = sx >= sy
-                deck_z = sz * 0.56
-                rad = min(sx, sy) * 0.44
-                for off in (-0.92, 0.0, 0.92):
-                    for seg in range(9):
-                        a0 = (seg / 9.0) * math.pi
-                        a1 = ((seg + 1) / 9.0) * math.pi
-                        am = 0.5 * (a0 + a1)
-                        ca, sa = math.cos(am) * rad, math.sin(am) * rad
-                        if long_x:
-                            canopy.add_box((off, ca, deck_z + sa), (0.96, rad * 0.40, 0.09), 10, (math.degrees(am) - 90.0, 0, 0))
-                        else:
-                            canopy.add_box((ca, off, deck_z + sa), (rad * 0.40, 0.96, 0.09), 10, (0, 90.0 - math.degrees(am), 0))
-                # Bow lantern pole & glowing amber boat lantern anchored cleanly on deck prow!
-                bow_pos = (sx * 0.38, 0, deck_z + 0.08) if long_x else (0, sy * 0.38, deck_z + 0.08)
-                canopy.add_cyl((bow_pos[0], bow_pos[1], bow_pos[2] + 0.48), 0.035, 0.028, 0.96, 8, 3)
-                canopy.add_sphere((bow_pos[0], bow_pos[1], bow_pos[2] + 0.98), (0.16, 0.16, 0.21), 10, 6, 8)
-                c_obj = canopy.finalize(ground_to_zero=False)
-                bpy.ops.object.select_all(action="DESELECT")
-                obj.select_set(True)
-                c_obj.select_set(True)
-                bpy.context.view_layer.objects.active = obj
-                bpy.ops.object.join()
             built.append(obj)
             tris = sum(max(1, len(p.vertices) - 2) for p in obj.data.polygons)
             print(f"  Imported Poly Haven CC0 -> {obj.name:24s} ({tris:4d} tris)", flush=True)
@@ -1060,13 +1491,15 @@ def main():
     ap.add_argument("--polyhaven-dir", default=os.environ.get("DRZ_PH_PORT_DIR", ""))
     ap.add_argument("--out-port", default=str(SLICE_DIR / "v010_chengzhuang_port.glb"))
     ap.add_argument("--out-zhou", default=str(SLICE_DIR / "npc_boatman_zhou.glb"))
+    ap.add_argument("--skip-zhou", action="store_true")
     ap.add_argument("--preview", default="")
     args = ap.parse_args(argv)
 
     ph_dir = Path(args.polyhaven_dir) if args.polyhaven_dir else None
     preview = Path(args.preview) if args.preview else None
     build_port_library(Path(args.out_port), ph_dir, preview)
-    build_npc_boatman_zhou(Path(args.out_zhou))
+    if not args.skip_zhou:
+        build_npc_boatman_zhou(Path(args.out_zhou))
 
 
 if __name__ == "__main__":

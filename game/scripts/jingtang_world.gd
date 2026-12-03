@@ -29,6 +29,7 @@ var low_quality: bool = false
 var scene_templates: Dictionary = {}
 var mesh_cache: Dictionary = {}
 var tree_trunks: Array = []
+var tree_trunk_radii: Array = []
 var wangdao_deck_pos := Vector3.ZERO  # Compatibility stub with SliceWorld
 
 # Dynamic Sky Sanctuary holographic boss arena props (raised on West Playground during Miss Han's Raid!)
