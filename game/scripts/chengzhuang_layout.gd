@@ -15,14 +15,14 @@ const SUPPORTS_EXTREME = true
 
 const MIN_X = -120.0
 const MAX_X = 120.0
-const MIN_Z = -190.0
+const MIN_Z = -224.0
 const MAX_Z = 90.0
 const GRID_WIDTH := 241
-const GRID_DEPTH := 281
+const GRID_DEPTH := 315
 
 const FENCE_MIN_X = -101.6
 const FENCE_MAX_X = 101.6
-const FENCE_MIN_Z = -170.6
+const FENCE_MIN_Z = -204.0
 const FENCE_MAX_Z = 74.6
 
 const WATER_Y = 0.0
@@ -117,29 +117,44 @@ const SCENIC_VIEWPOINTS = [
 		"en": "Warm lanterns shimmer gently across the quiet evening canal.", "zh": "水榭华灯照清波，江南雅韵入画来。", "tts": "lantern",
 	},
 	{
-		"id": "vp_dragon_bridge", "title": "盘龙古桥 · 龙潭深水远眺",
+		"id": "vp_dragon_bridge", "title": "盘龙古桥 · 九柱龙潭远眺",
 		"pos": Vector3(0.0, LAND_Y + 1.05, -98.0),
-		"cam_pos": Vector3(0.0, LAND_Y + 4.8, -96.5), "cam_look": Vector3(0.0, LAND_Y + 1.2, -142.0),
-		"en": "Mist rises softly over the deep jade pool beneath distant hills.", "zh": "烟波袅袅起龙潭，远山如黛水接天。", "tts": "dragon",
+		"cam_pos": Vector3(0.0, LAND_Y + 5.8, -96.5), "cam_look": Vector3(0.0, LAND_Y + 5.5, -156.0),
+		"en": "Nine carved dragon pillars guard the deep jade pool beneath distant hills.", "zh": "九柱盘龙镇古渡，烟波袅袅水接天。", "tts": "dragon",
 	},
 ]
 
-# North Dragon Boss Harbor ("盘龙古渡 · 龙潭深水港", 44m x 44m Promenade surrounding central Deep Dragon Pool!)
-const BOSS_ARENA_CENTER = Vector3(0.0, LAND_Y + 0.05, -142.0)
-const BOSS_SPAWN_POS = Vector3(0.0, WATER_Y, -142.0)
-const BOSS_PLAYER_ENTRY = Vector3(0.0, LAND_Y + 0.05, -119.5)
-const BOSS_PROXIMITY_RADIUS = 26.0
-const DRAGON_POOL_RADIUS = 16.5
+# North Dragon Boss Harbor ("盘龙古渡 · 九柱龙潭深水港", 88m x 88m Grand Sanctuary + 9 Dragon Pillars!)
+const BOSS_ARENA_CENTER = Vector3(0.0, LAND_Y + 0.05, -156.0)
+const BOSS_SPAWN_POS = Vector3(0.0, WATER_Y, -156.0)
+const BOSS_PLAYER_ENTRY = Vector3(0.0, LAND_Y + 0.05, -124.0)
+const BOSS_PROXIMITY_RADIUS = 36.0
+const DRAGON_POOL_RADIUS = 14.5
+const DRAGON_PILLAR_RING_RADIUS = 31.5
 const CLOUD_ARENA_CENTER = BOSS_ARENA_CENTER
-const CLOUD_ARENA_RADIUS = 30.0
+const CLOUD_ARENA_RADIUS = 44.0
 const CLOUD_ARENA_Y = LAND_Y + 0.05
 
-# 4 Octagonal Dragon Lantern Pavilions framing North Dragon Harbor (Phase 3 Pure-Audio Shelter Pavilions!)
+# 9 Monumental Dragon Pillars (九根盘龙神柱, Ender-Dragon inspired, R=31.5m at 40° intervals, South Gate symmetric!)
+# Heights step majestically from 11.5m (Gate Pillars) up to 17.5m (North Sovereign Pillar P0)!
+const DRAGON_PILLARS := [
+	{"id": 0, "name": "玄武天柱", "angle_deg": -90.0, "height": 17.5, "pos": Vector3(  0.00, LAND_Y + 0.05, -187.50)},
+	{"id": 1, "name": "沧溟雷柱", "angle_deg": -50.0, "height": 14.0, "pos": Vector3( 20.25, LAND_Y + 0.05, -180.13)},
+	{"id": 2, "name": "青冥云柱", "angle_deg": -10.0, "height": 16.0, "pos": Vector3( 31.02, LAND_Y + 0.05, -161.47)},
+	{"id": 3, "name": "东海潮柱", "angle_deg":  30.0, "height": 12.5, "pos": Vector3( 27.28, LAND_Y + 0.05, -140.25)},
+	{"id": 4, "name": "南门东柱", "angle_deg":  70.0, "height": 11.5, "pos": Vector3( 10.77, LAND_Y + 0.05, -126.40)},
+	{"id": 5, "name": "南门西柱", "angle_deg": 110.0, "height": 11.5, "pos": Vector3(-10.77, LAND_Y + 0.05, -126.40)},
+	{"id": 6, "name": "西江涛柱", "angle_deg": 150.0, "height": 12.5, "pos": Vector3(-27.28, LAND_Y + 0.05, -140.25)},
+	{"id": 7, "name": "苍玉渊柱", "angle_deg": 190.0, "height": 16.0, "pos": Vector3(-31.02, LAND_Y + 0.05, -161.47)},
+	{"id": 8, "name": "震泽龙柱", "angle_deg": 230.0, "height": 14.0, "pos": Vector3(-20.25, LAND_Y + 0.05, -180.13)},
+]
+
+# 4 Octagonal Dragon Lantern Pavilions on Outer Promenade Ring (R=41m, 100% clear of all 9 Dragon Pillars!)
 const BOSS_SAFE_PILLARS = [
-	Vector3(-22.0, LAND_Y + 0.05, -124.0),
-	Vector3( 22.0, LAND_Y + 0.05, -124.0),
-	Vector3(-22.0, LAND_Y + 0.05, -160.0),
-	Vector3( 22.0, LAND_Y + 0.05, -160.0),
+	Vector3(-29.0, LAND_Y + 0.05, -127.0),
+	Vector3( 29.0, LAND_Y + 0.05, -127.0),
+	Vector3(-29.0, LAND_Y + 0.05, -185.0),
+	Vector3( 29.0, LAND_Y + 0.05, -185.0),
 ]
 
 # 3 Stolen Port Cargo Manifests for Boatman Zhou's Quest (Spread across South / West / East Docks!)
@@ -279,8 +294,8 @@ static func is_in_canal_water(x: float, z: float) -> bool:
 	# Feeder channel connecting West Lotus Lagoon (-86,-34) to the Millrace!
 	if z > -35.8 and z < -31.8 and x >= -82.0 and x <= -67.0:
 		return true
-	# Central Deep Dragon Pool inside North Dragon Harbor (circle radius 16.5 around (0, -142))
-	var dp := Vector2(x, z + 142.0).length()
+	# Central Deep Dragon Pool inside North Dragon Harbor (circle radius 14.5 around (0, -156))
+	var dp := Vector2(x, z + 156.0).length()
 	if dp < DRAGON_POOL_RADIUS:
 		return true
 	# West Rice-Paddy Mirror Lotus Lagoon (shallow decorative pond at (-86, -34))
@@ -360,13 +375,13 @@ static func terrain_height(x: float, z: float) -> float:
 	# v0.10.1: Eliminates abrupt flat-topped fortress rampart walls along world rim — transitions gently into
 	# outer irrigation ditches, rolling green riverside fields & seamless 880x840m distant river vista!
 	var base := LAND_Y
-	var edge_d := maxf(absf(x) - 103.0, maxf(z - 76.0, -172.0 - z))
+	var edge_d := maxf(absf(x) - 103.0, maxf(z - 76.0, -205.5 - z))
 	if edge_d > 0.0:
 		base += clampf(edge_d * 0.022, 0.0, 0.42) + sin(x * 0.055) * cos(z * 0.048) * 0.14
 
-	# North Dragon Harbor Promenade sits cleanly flat at LAND_Y + 0.05m around the Dragon Pool!
-	var d_pool := Vector2(x, z + 142.0).length()
-	if z <= -108.0 and absf(x) <= 44.0 and d_pool >= DRAGON_POOL_RADIUS:
+	# North Dragon Harbor Promenade sits cleanly flat at LAND_Y + 0.05m across the full 88m x 88m 9-Pillar Sanctuary!
+	var d_pool := Vector2(x, z + 156.0).length()
+	if z <= -108.0 and z >= -204.5 and absf(x) <= 50.0 and d_pool >= DRAGON_POOL_RADIUS:
 		base = LAND_Y + 0.05
 
 	# Compute smooth canal depth depression factor (0 = dry land, 1 = deep canal bed)
@@ -389,8 +404,8 @@ static func terrain_height(x: float, z: float) -> float:
 	if x > 40.0:
 		var xmask := _smoothstep(40.0, 48.0, x)
 		water_f = maxf(water_f, (1.0 - _smoothstep(3.2, 6.2, absf(z + 72.0))) * xmask)
-	# Central Deep Dragon Pool at (0, -142), radius 16.5m
-	water_f = maxf(water_f, 1.0 - _smoothstep(13.5, 17.5, d_pool))
+	# Central Deep Dragon Pool at (0, -156), radius 14.5m
+	water_f = maxf(water_f, 1.0 - _smoothstep(11.8, 15.5, d_pool))
 	# West Rice-Paddy Lotus Pond at (-86, -34)
 	var d_lotus := Vector2(x + 86.0, z + 34.0).length()
 	water_f = maxf(water_f, (1.0 - _smoothstep(7.5, 11.5, d_lotus)) * 0.78)
@@ -435,12 +450,12 @@ static func clamp_walkable(point: Vector3) -> Vector3:
 	var x := clampf(point.x, FENCE_MIN_X, FENCE_MAX_X)
 	var z := clampf(point.z, FENCE_MIN_Z, FENCE_MAX_Z)
 	# Prevent player from wading into the very center of the Deep Dragon Pool (keep dry promenade rim!)
-	var to_pool := Vector2(x, z + 142.0)
+	var to_pool := Vector2(x, z + 156.0)
 	if to_pool.length() < DRAGON_POOL_RADIUS + 0.6:
 		var dir := to_pool.normalized() if to_pool.length() > 0.01 else Vector2(0.0, 1.0)
 		var rim := dir * (DRAGON_POOL_RADIUS + 0.6)
 		x = rim.x
-		z = -142.0 + rim.y
+		z = -156.0 + rim.y
 	return Vector3(x, height(x, z), z)
 
 

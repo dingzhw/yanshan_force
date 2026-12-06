@@ -174,7 +174,7 @@ func is_busy() -> bool:
 func cancel_active_ui():
 	var was_open := is_busy()
 	puzzle_active = false
-	if scenic_active:
+	if scenic_active or (is_instance_valid(scenic_cam) and scenic_cam.current):
 		_end_scenic_pan()
 	if is_instance_valid(puzzle_overlay):
 		puzzle_overlay.visible = false
@@ -537,8 +537,8 @@ func _build_hud_and_overlays():
 	scenic_banner.anchor_bottom = 1.0
 	scenic_banner.offset_left = -380.0
 	scenic_banner.offset_right = 380.0
-	scenic_banner.offset_top = -126.0
-	scenic_banner.offset_bottom = -26.0
+	scenic_banner.offset_top = -148.0
+	scenic_banner.offset_bottom = -24.0
 	scenic_banner.visible = false
 	scenic_banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var sbs := StyleBoxFlat.new()
@@ -563,6 +563,7 @@ func _build_hud_and_overlays():
 	scenic_cam.name = "ChengzhuangScenicCam"
 	scenic_cam.fov = 62.0
 	scenic_cam.far = 620.0
+	scenic_cam.current = false
 	add_child(scenic_cam)
 
 	# 3. Village NPC Dialogue Modal (shared cleanly across all 5 Jiangnan NPCs!)
@@ -749,6 +750,16 @@ func _build_hud_and_overlays():
 	jv.add_child(jclose)
 
 
+func _input(event):
+	if not map_enabled or not scenic_active:
+		return
+	if event is InputEventKey and event.pressed and not event.echo:
+		var code = event.physical_keycode if event.physical_keycode != 0 else event.keycode
+		if code == KEY_ESCAPE or code == KEY_SPACE or (code == KEY_F and scenic_timer > 0.25):
+			_end_scenic_pan()
+			get_viewport().set_input_as_handled()
+
+
 func _process(delta: float):
 	if not map_enabled:
 		return
@@ -772,7 +783,8 @@ func _process(delta: float):
 		var smooth := t * t * (3.0 - 2.0 * t)
 		if is_instance_valid(scenic_cam):
 			scenic_cam.global_position = scenic_start_pos.lerp(scenic_end_pos, smooth)
-			scenic_cam.look_at(scenic_look_pos, Vector3.UP)
+			if scenic_cam.global_position.distance_to(scenic_look_pos) > 0.15:
+				scenic_cam.look_at(scenic_look_pos, Vector3.UP)
 		if scenic_timer >= scenic_duration:
 			_end_scenic_pan()
 
@@ -1128,22 +1140,23 @@ func trigger_scenic_viewpoint(vp: Dictionary):
 	_refresh_npc_badges()
 	_refresh_quest_hud()
 
-	# Smooth 2.8s scenic camera glide (skipped cleanly in headless QA so tests stay instant!)
-	if DisplayServer.get_name() == "headless":
-		return
+	# Smooth 2.8s scenic camera glide (runs full real camera switch & restore lifecycle in both live play & QA!)
 	scenic_active = true
 	scenic_timer = 0.0
 	scenic_duration = 2.8
+	if is_instance_valid(game.player) and game.player.has_method("clear_movement_input"):
+		game.player.clear_movement_input()
 	var p_cam: Camera3D = game.player.camera if is_instance_valid(game.player) else null
 	scenic_start_pos = p_cam.global_position if is_instance_valid(p_cam) else Vector3(vp.cam_pos)
 	scenic_end_pos = Vector3(vp.cam_pos)
 	scenic_look_pos = Vector3(vp.cam_look)
 	if is_instance_valid(scenic_cam):
 		scenic_cam.global_position = scenic_start_pos
-		scenic_cam.look_at(scenic_look_pos, Vector3.UP)
+		if scenic_start_pos.distance_to(scenic_look_pos) > 0.15:
+			scenic_cam.look_at(scenic_look_pos, Vector3.UP)
 		scenic_cam.current = true
 	if is_instance_valid(scenic_banner) and is_instance_valid(scenic_banner_lbl):
-		scenic_banner_lbl.text = "【%s】\n%s\n%s" % [str(vp.title), str(vp.zh), str(vp.en)]
+		scenic_banner_lbl.text = "【%s】\n%s\n%s\n（2.8 秒后自动返回 · 按 [Space] / [Esc] 可随时提前返回）" % [str(vp.title), str(vp.zh), str(vp.en)]
 		scenic_banner.visible = true
 	if is_instance_valid(quest_panel):
 		quest_panel.visible = false
@@ -1152,10 +1165,14 @@ func trigger_scenic_viewpoint(vp: Dictionary):
 
 func _end_scenic_pan():
 	scenic_active = false
+	if is_instance_valid(scenic_cam):
+		scenic_cam.current = false
 	if is_instance_valid(scenic_banner):
 		scenic_banner.visible = false
 	if is_instance_valid(game) and is_instance_valid(game.player):
-		game.player.apply_camera_mode()
+		if is_instance_valid(game.player.camera):
+			game.player.camera.current = true
+		game.player.set_third_person(game.player.third_person, true)
 		game.paused = false
 		if map_enabled and game.rules.phase in ["active", "extracting"] and not game.menu.visible:
 			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED

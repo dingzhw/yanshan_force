@@ -1013,7 +1013,7 @@ func open(initial_faction: String = "", initial_char: String = "", from_compendi
 	if is_instance_valid(game.loot_ui):
 		game.loot_ui.close_all_modals()
 	if is_instance_valid(game.rangers) and game.rangers.busy:
-		game.rangers.close_modal()
+		game.rangers.close_npc_modal()
 	return_to_compendium = from_compendium
 	busy = true
 	if game.rules.phase in ["active", "extracting"]:

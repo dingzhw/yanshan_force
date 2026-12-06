@@ -20,7 +20,7 @@ const SrsScheduler = preload("res://scripts/srs_scheduler.gd")
 const Achievements = preload("res://scripts/achievements.gd")
 const Rangers = preload("res://scripts/rangers.gd")
 const PrologueScene = preload("res://scenes/prologue_chapter.tscn")
-const VERSION = "0.10.1"
+const VERSION = "0.10.2"
 const SAVE_SLOT_COUNT = 3
 const HudWidgets = preload("res://scripts/hud_widgets.gd")
 const WeaponCatalog = preload("res://scripts/weapon_catalog.gd")
@@ -1628,7 +1628,7 @@ func play_sound(id: String, volume = -16):
 	sound.finished.connect(sound.queue_free)
 	sound.play()
 
-func play_sfx(id: String, volume = -13):
+func play_sfx(id: String, volume = -13, pitch_jitter: float = 0.0):
 	if DisplayServer.get_name() == "headless":
 		return
 	var gain: float = float(rules.setting("sfx_volume", 1.0))
@@ -1642,9 +1642,37 @@ func play_sfx(id: String, volume = -13):
 	var sound = AudioStreamPlayer.new()
 	sound.stream = sfx_cache[id]
 	sound.volume_db = volume + linear_to_db(gain)
+	if pitch_jitter > 0.001:
+		sound.pitch_scale = randf_range(1.0 - pitch_jitter, 1.0 + pitch_jitter)
 	add_child(sound)
 	sound.finished.connect(sound.queue_free)
 	sound.play()
+
+func play_sfx_3d(id: String, world_pos: Vector3, volume_db: float = -4.0, pitch_jitter: float = 0.05, max_dist: float = 130.0):
+	## True 3D spatialized sound effect (stereo panning + distance rolloff) for overhead dragon wings,
+	## distant pillar landings, sky lightning strikes & hydro-breath beams!
+	if DisplayServer.get_name() == "headless":
+		return
+	var gain: float = float(rules.setting("sfx_volume", 1.0))
+	if gain <= 0.005:
+		return
+	var path := "res://assets/sfx/" + id + ".wav"
+	if not ResourceLoader.exists(path):
+		return
+	if not sfx_cache.has(id):
+		sfx_cache[id] = load(path)
+	var s3 := AudioStreamPlayer3D.new()
+	s3.stream = sfx_cache[id]
+	s3.volume_db = volume_db + linear_to_db(gain)
+	s3.unit_size = 18.0
+	s3.max_distance = max_dist
+	s3.attenuation_model = AudioStreamPlayer3D.ATTENUATION_INVERSE_DISTANCE
+	if pitch_jitter > 0.001:
+		s3.pitch_scale = randf_range(1.0 - pitch_jitter, 1.0 + pitch_jitter)
+	add_child(s3)
+	s3.global_position = world_pos
+	s3.finished.connect(s3.queue_free)
+	s3.play()
 
 func play_weapon_sfx(id: String, volume: float = -6.0, pitch_jitter: float = 0.0):
 	if DisplayServer.get_name() == "headless":
@@ -1673,7 +1701,7 @@ func _exit_tree():
 	if DisplayServer.get_name() != "headless":
 		DisplayServer.tts_stop()
 	for child in get_children():
-		if child is AudioStreamPlayer:
+		if child is AudioStreamPlayer or child is AudioStreamPlayer3D:
 			child.stop()
 			child.stream = null
 
@@ -3665,10 +3693,17 @@ func on_ballistic_hit(hit: Dictionary, proj: Dictionary, _dist: float, drop_cm: 
 		return shooting_range.on_projectile_hit(collider, hit_pos, drop_cm, vel_now)
 
 	if is_instance_valid(dragon_boss) and dragon_boss.raid_active:
+		if is_instance_valid(collider) and collider is Area3D and collider.has_meta("dragon_target"):
+			if shot_answered_id != active_shot_id:
+				shot_answered_id = active_shot_id
+				dragon_boss.hit_bullet_area(collider, hit_pos)
+			return true
 		if shot_answered_id != active_shot_id:
-			shot_answered_id = active_shot_id
-			dragon_boss.try_shoot_target(proj.get("camera", player.camera))
-		return true
+			var hit_d: bool = dragon_boss.try_shoot_target(proj.get("camera", player.camera))
+			if hit_d:
+				shot_answered_id = active_shot_id
+				return true
+		return false
 
 	if is_instance_valid(sky_saintess) and sky_saintess.raid_active:
 		if is_instance_valid(collider) and collider is Area3D:
@@ -4599,6 +4634,10 @@ func _input(event):
 			return
 		if is_instance_valid(chengzhuang_events) and chengzhuang_events.puzzle_active and code == KEY_X:
 			chengzhuang_events.replay_puzzle_audio()
+			get_viewport().set_input_as_handled()
+			return
+		if is_instance_valid(chengzhuang_events) and chengzhuang_events.scenic_active and (is_esc or code == KEY_SPACE or (code == KEY_F and chengzhuang_events.scenic_timer > 0.25)):
+			chengzhuang_events.cancel_active_ui()
 			get_viewport().set_input_as_handled()
 			return
 		if is_instance_valid(chengzhuang_events) and chengzhuang_events.is_busy() and (is_esc or (code == KEY_J and is_instance_valid(chengzhuang_events.journal_overlay) and chengzhuang_events.journal_overlay.visible)):

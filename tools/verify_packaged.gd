@@ -493,7 +493,7 @@ func run():
 	var v0996_final_ok: bool = (
 		shared_tex_loaded >= 25
 		and dedup_glbs_ok and dedup_tex_slots >= 20
-		and main_inst_p != null and String(main_inst_p.VERSION) == "0.10.1"
+		and main_inst_p != null and String(main_inst_p.VERSION) == "0.10.2"
 		and int(main_inst_p.SAVE_SLOT_COUNT) == 3
 		and main_inst_p.has_method("switch_save_slot")
 		and main_inst_p.has_method("get_save_slot_summary")
@@ -787,6 +787,14 @@ func run():
 		if not (st_v is AudioStream and st_v.get_length() > 0.05):
 			v0101_sfx_ok = false
 	verify(v0101_glbs_ok and v0101_sfx_ok and ResourceLoader.exists("res://scripts/soft_flora.gd") and ResourceLoader.exists("res://scripts/chengzhuang_villagers.gd"), "standalone PCK includes all 9 v0.10.1 stylized Jiangnan villager GLBs, 5 environmental water/foliage WAVs, SoftFlora & ChengzhuangVillagers")
+
+	# v0.10.2 Flagship Yinglong Dragon Boss, 9 Dragon Pillars & CC0 Spatial Audio Verification
+	var v0102_sfx_ok := true
+	for dsfx in ["dragon_wing_beat", "dragon_perch_land", "dragon_takeoff", "dragon_breath_roar", "pillar_crystal_shatter", "lightning_chain_arc", "wave_dodge_whoosh"]:
+		var st_d = load("res://assets/sfx/" + dsfx + ".wav")
+		if not (st_d is AudioStream and st_d.get_length() > 0.05):
+			v0102_sfx_ok = false
+	verify(v0102_sfx_ok and ResourceLoader.exists("res://assets/slice/v0102_dragon_pillar.glb") and ResourceLoader.exists("res://scripts/dragon_vfx.gd"), "standalone PCK includes v0.10.2 Dragon Pillars GLB, DragonVFX & all 7 new CC0 Dragon Boss SFX WAVs")
 
 	verify(int(ProjectSettings.get_setting("threading/worker_pool/max_threads", -1)) == 1, "standalone PCK pins threading/worker_pool/max_threads=1 to prevent Chinese-Windows CP936 glslang msvcrt setlocale 0xc0000374 startup crash")
 	verify(FileAccess.file_exists("res://licenses/Slice-CC0-sources.txt") and FileAccess.file_exists("res://licenses/Quaternius-UAL-CC0.txt") and FileAccess.file_exists("res://licenses/KayKit-Animations-CC0.txt"), "standalone PCK carries full source and CC0 character/animation license notices")

@@ -521,7 +521,7 @@ func _is_aiming_at_word_target(origin: Vector3, fwd: Vector3) -> bool:
 	if not is_instance_valid(game) or get_world_3d() == null:
 		return false
 	var space := get_world_3d().direct_space_state
-	var q := PhysicsRayQueryParameters3D.create(origin, origin + fwd * 145.0, BALLISTIC_MASK & (~1), [game.player.get_rid()])
+	var q := PhysicsRayQueryParameters3D.create(origin, origin + fwd * 180.0, BALLISTIC_MASK & (~1), [game.player.get_rid()])
 	q.collide_with_areas = true
 	var hit := space.intersect_ray(q)
 	if hit.is_empty():
@@ -529,7 +529,7 @@ func _is_aiming_at_word_target(origin: Vector3, fwd: Vector3) -> bool:
 	var col = hit.get("collider", null)
 	if not is_instance_valid(col):
 		return false
-	return col.has_meta("target_id") or col.has_meta("enemy_idx") or col.has_meta("dragon_orb") or col.has_meta("saintess_part") or col.has_meta("boss_weakpoint")
+	return col.has_meta("target_id") or col.has_meta("enemy_idx") or col.has_meta("dragon_orb") or col.has_meta("dragon_target") or col.has_meta("saintess_part") or col.has_meta("boss_weakpoint")
 
 
 func _physics_process(delta: float):

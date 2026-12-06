@@ -10,6 +10,7 @@ const SoftFlora = preload("res://scripts/soft_flora.gd")
 const LAYER_BULLET_PASS := 2048
 
 const PORT_GLB := "res://assets/slice/v010_chengzhuang_port.glb"
+const PILLAR_GLB := "res://assets/slice/v0102_dragon_pillar.glb"
 const JIANGNAN_GLB := "res://assets/slice/v060_jiangnan_assets.glb"
 const NATURE_GLB := "res://assets/slice/v061_nature_wildlife.glb"
 const LANDMARKS_GLB := "res://assets/slice/v085_landmarks.glb"
@@ -62,7 +63,7 @@ var shortcut_extract_pad: Node3D = null
 var shortcut_extract_ring_mat: StandardMaterial3D = null
 var shortcut_extract_lbl: Label3D = null
 
-# North Dragon Harbor dynamic arena elements (4 Octagonal Dragon Lantern Pavilions + Storm Barrier!)
+# North Dragon Harbor dynamic arena elements (9 Monumental Dragon Pillars + 4 Lantern Pavilions + Storm Barrier!)
 var dragon_arena_root: Node3D = null
 var dragon_storm_ring: MeshInstance3D = null
 var dragon_pool_foam: MeshInstance3D = null
@@ -70,6 +71,7 @@ var dragon_light: OmniLight3D = null
 var dragon_storm_active: bool = false
 var sanctuary_pillars: Array = []
 var sanctuary_pillar_mats: Array = []
+var dragon_pillars: Array = []  # 9 entries: {id, name, pos, height, perch_pos, crystal_pos, root, crystal_node, crystal_glow, crystal_mat, alive, energized}
 var clock_sec: float = 0.0
 
 
@@ -233,6 +235,16 @@ func _process(delta: float):
 		dragon_pool_foam.rotation.y += delta * (0.95 if dragon_storm_active else 0.22)
 	if dragon_storm_active and is_instance_valid(dragon_storm_ring):
 		dragon_storm_ring.rotation.y -= delta * 0.42
+	# 4b. Spin & pulse all 9 Dragon Pillar Summit Resonance Crystals!
+	for pinfo in dragon_pillars:
+		var cnode: Node3D = pinfo.get("crystal_node")
+		if is_instance_valid(cnode) and bool(pinfo.get("alive", true)):
+			var pid: int = int(pinfo.get("id", 0))
+			var energized: bool = bool(pinfo.get("energized", false))
+			cnode.rotation.y += delta * (2.6 if energized else 0.95)
+			cnode.position.y = float(pinfo.get("height", 14.0)) + 5.85 + sin(clock_sec * (3.8 if energized else 1.8) + float(pid) * 0.7) * 0.22
+			var sc_c: float = (1.18 + sin(clock_sec * 8.0) * 0.10) if energized else 1.0
+			cnode.scale = Vector3.ONE * sc_c
 	# 5. Advance 3D water splash rings & flying droplets cleanly
 	for idx in range(splash_fx_nodes.size() - 1, -1, -1):
 		var fx: Dictionary = splash_fx_nodes[idx]
@@ -718,7 +730,7 @@ void fragment() {
 		hcyl.cap_top = false
 		hcyl.cap_bottom = false
 		hor.mesh = hcyl
-		hor.position = Vector3(0.0, 52.0, -50.0)
+		hor.position = Vector3(0.0, 52.0, -67.0)
 		var hmat := StandardMaterial3D.new()
 		hmat.albedo_texture = htex
 		hmat.albedo_color = Color(0.84, 0.94, 0.92, 0.95)
@@ -732,12 +744,13 @@ void fragment() {
 		add_child(hor)
 
 	# 2. High-Detail Living 3D Animated Jiangnan River & Canal Surface (Works on BOTH Forward+ and GL Compatibility!)
-	# Bake exact analytical water-depth field into a fast 240x280 ImageTexture so shallow transparency,
-	# Beer-Lambert emerald absorption & lapping white shoreline foam work identically across all GPUs!
-	var d_img := Image.create(240, 280, false, Image.FORMAT_R8)
-	for py in 280:
+	# Bake exact analytical water-depth field across full 240x314m map!
+	var map_w := int(ChengzhuangLayout.MAX_X - ChengzhuangLayout.MIN_X)
+	var map_d := int(ChengzhuangLayout.MAX_Z - ChengzhuangLayout.MIN_Z)
+	var d_img := Image.create(map_w, map_d, false, Image.FORMAT_R8)
+	for py in map_d:
 		var wz := ChengzhuangLayout.MIN_Z + (float(py) + 0.5)
-		for px in 240:
+		for px in map_w:
 			var wx := ChengzhuangLayout.MIN_X + (float(px) + 0.5)
 			var th := ChengzhuangLayout.terrain_height(wx, wz)
 			var depth := clampf((ChengzhuangLayout.WATER_Y - th) / 0.80, 0.0, 1.0)
@@ -747,11 +760,11 @@ void fragment() {
 	var water_mi := MeshInstance3D.new()
 	water_mi.name = "ChengzhuangRiverWater"
 	var wplane := PlaneMesh.new()
-	wplane.size = Vector2(240.0, 280.0)
+	wplane.size = Vector2(float(map_w), float(map_d))
 	wplane.subdivide_width = 84
-	wplane.subdivide_depth = 96
+	wplane.subdivide_depth = 108
 	water_mi.mesh = wplane
-	water_mi.position = Vector3(0.0, ChengzhuangLayout.WATER_Y, -50.0)
+	water_mi.position = Vector3(0.0, ChengzhuangLayout.WATER_Y, (ChengzhuangLayout.MIN_Z + ChengzhuangLayout.MAX_Z) * 0.5)
 
 	var sh := Shader.new()
 	sh.code = """
@@ -784,9 +797,9 @@ void vertex() {
 	vec3 wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	float wh = wave_height(wp.xz, u_time);
 	// Add gentle Dragon Pool swell & interactive player ripple lift directly in 3D vertex mesh!
-	float d_dp = length(wp.xz - vec2(0.0, -142.0));
-	if (d_dp < 16.0) {
-		wh += sin(d_dp * 1.5 - u_time * (2.4 + u_dragon_storm * 3.4)) * (0.024 + u_dragon_storm * 0.055) * (1.0 - d_dp / 16.0);
+	float d_dp = length(wp.xz - vec2(0.0, -156.0));
+	if (d_dp < 15.0) {
+		wh += sin(d_dp * 1.5 - u_time * (2.4 + u_dragon_storm * 3.4)) * (0.024 + u_dragon_storm * 0.055) * (1.0 - d_dp / 15.0);
 	}
 	float d_pl = length(wp.xz - u_player_wake.xy);
 	if (u_player_wake.z > 0.05 && d_pl < 4.2) {
@@ -815,7 +828,7 @@ vec3 detail_wave_grad(vec2 p, float t) {
 }
 
 void fragment() {
-	vec2 map_uv = vec2((v_world_pos.x + 120.0) / 240.0, (v_world_pos.z + 190.0) / 280.0);
+	vec2 map_uv = vec2((v_world_pos.x + 120.0) / 240.0, (v_world_pos.z + 224.0) / 314.0);
 	float depth_n = texture(u_depth_map, clamp(map_uv, vec2(0.002), vec2(0.998))).r;
 
 	vec3 wg = detail_wave_grad(v_world_pos.xz, u_time);
@@ -876,12 +889,12 @@ void fragment() {
 	water_base += vec3(0.16, 0.32, 0.36) * clamp(ripple_sheen, 0.0, 0.55);
 
 	// Swirling mystic jade vortex embedded seamlessly inside North Deep Dragon Pool!
-	vec2 d_pool_v = v_world_pos.xz - vec2(0.0, -142.0);
+	vec2 d_pool_v = v_world_pos.xz - vec2(0.0, -156.0);
 	float d_pool = length(d_pool_v);
-	if (d_pool < 15.8) {
+	if (d_pool < 14.2) {
 		float ang = atan(d_pool_v.y, d_pool_v.x);
 		float swirl = sin(ang * 4.0 + d_pool * 0.72 - u_time * (1.9 + u_dragon_storm * 3.2)) * 0.5 + 0.5;
-		float ring_m = smoothstep(15.6, 9.0, d_pool) * smoothstep(1.8, 7.5, d_pool);
+		float ring_m = smoothstep(14.0, 8.2, d_pool) * smoothstep(1.5, 6.8, d_pool);
 		vec3 jade_v = mix(vec3(0.10, 0.64, 0.70), vec3(0.28, 0.94, 0.98), u_dragon_storm);
 		water_base = mix(water_base, jade_v, swirl * ring_m * (0.38 + u_dragon_storm * 0.42));
 	}
@@ -918,8 +931,8 @@ func _terrain_splat_weights(x: float, y: float, z: float) -> Color:
 	if y < 0.86:
 		var bank_w := clampf((0.96 - y) / 0.42, 0.0, 1.0)
 		return Color(0.12 * (1.0 - bank_w), 0.18 * (1.0 - bank_w), 0.70 + 0.30 * bank_w)
-	# North Dragon Harbor bluestone combat plaza
-	if z < -107.0 and absf(x) < 42.0:
+	# North Dragon Harbor bluestone combat plaza (full 88m x 88m 9-Pillar Sanctuary!)
+	if z < -107.0 and z > -204.5 and absf(x) < 48.0:
 		return Color(0.92, 0.05, 0.03)
 	# Roads, bridge approaches & South Old Street flagstones
 	var rd := ChengzhuangLayout.road_distance(x, z)
@@ -1816,8 +1829,8 @@ func _build_north_dragon_harbor():
 	# 2. Subtle Dragon-Pool Foam Node (main swirling jade vortex now flows organically inside the real water shader!)
 	dragon_pool_foam = MeshInstance3D.new()
 	var fm := TorusMesh.new()
-	fm.inner_radius = 15.6
-	fm.outer_radius = 16.3
+	fm.inner_radius = ChengzhuangLayout.DRAGON_POOL_RADIUS - 0.8
+	fm.outer_radius = ChengzhuangLayout.DRAGON_POOL_RADIUS - 0.1
 	fm.rings = 40
 	dragon_pool_foam.mesh = fm
 	dragon_pool_foam.position = Vector3(hc.x, ChengzhuangLayout.WATER_Y + 0.04, hc.z)
@@ -1830,7 +1843,7 @@ func _build_north_dragon_harbor():
 	dragon_pool_foam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	dragon_arena_root.add_child(dragon_pool_foam)
 
-	# 3. 4 Octagonal Dragon Lantern Pavilions at BOSS_SAFE_PILLARS (with 8 SOLID perimeter columns & open shelter center!)
+	# 3. 4 Octagonal Dragon Lantern Pavilions at BOSS_SAFE_PILLARS (Outer R=41m Ring, 8 SOLID columns & open shelter center!)
 	sanctuary_pillars.clear()
 	sanctuary_pillar_mats.clear()
 	for i in ChengzhuangLayout.BOSS_SAFE_PILLARS.size():
@@ -1883,26 +1896,101 @@ func _build_north_dragon_harbor():
 		sanctuary_pillars.append(p_node)
 		sanctuary_pillar_mats.append(d_mat)
 
-	# 4. 4 Monumental Carved Stone Dragon Pillars framing the Harbor Entrance & North Overlook (widened pedestal + shaft colliders!)
-	for dpos in [
-		Vector3(-9.5, ChengzhuangLayout.LAND_Y + 0.05, -112.0),
-		Vector3( 9.5, ChengzhuangLayout.LAND_Y + 0.05, -112.0),
-		Vector3(-12.0, ChengzhuangLayout.LAND_Y + 0.05, -170.0),
-		Vector3( 12.0, ChengzhuangLayout.LAND_Y + 0.05, -170.0),
-	]:
-		_place_glb_mesh(dragon_arena_root, LANDMARKS_GLB, "arena_dragon_pillar", dpos, 0.0, 1.15, true)
-		_add_solid_box(dragon_arena_root, dpos + Vector3(0.0, 0.55, 0.0), Vector3(2.45, 1.10, 2.45), 0.0, 1, "stone")
-		_add_solid_box(dragon_arena_root, dpos + Vector3(0.0, 2.50, 0.0), Vector3(1.50, 4.70, 1.50), 0.0, 1, "stone")
+	# 4. 9 Monumental Carved Dragon Pillars (九根盘龙神柱 · R=31.5m Ring, 11.5m-17.5m stepped heights!)
+	# Each pillar mounts a solid granite pedestal + bronze-coiled shaft (true tactical cover against dragon breath!)
+	# + broad lotus perch capital + rotating Summit Resonance Crystal (镇龙灵晶, destructible by player gunfire!)
+	dragon_pillars.clear()
+	var m_pbase := _extract_mesh(PILLAR_GLB, "cz_dragon_pillar_base")
+	var m_pshaft := _extract_mesh(PILLAR_GLB, "cz_dragon_pillar_shaft")
+	var m_pcap := _extract_mesh(PILLAR_GLB, "cz_dragon_pillar_capital")
+	var m_pcrys := _extract_mesh(PILLAR_GLB, "cz_pillar_crystal")
+	for pd in ChengzhuangLayout.DRAGON_PILLARS:
+		var pid: int = int(pd.id)
+		var ppos: Vector3 = pd.pos
+		var ph: float = float(pd.height)
+		var p_root := Node3D.new()
+		p_root.name = "DragonSanctuaryPillar_%d" % pid
+		p_root.position = ppos
+		dragon_arena_root.add_child(p_root)
 
-	# 5. Dragon Harbor Storm Ward Ring (glows dramatically once Dragon Boss erupts!)
+		var face_yaw := atan2(hc.x - ppos.x, hc.z - ppos.z)
+		if m_pbase != null:
+			var mi_b := MeshInstance3D.new()
+			mi_b.mesh = m_pbase
+			mi_b.rotation.y = face_yaw
+			p_root.add_child(mi_b)
+		if m_pshaft != null:
+			var shaft_h := maxf(4.0, ph - 1.80 - 1.50)
+			var mi_s := MeshInstance3D.new()
+			mi_s.mesh = m_pshaft
+			mi_s.position = Vector3(0.0, 1.80, 0.0)
+			mi_s.scale = Vector3(1.0, shaft_h / 10.0, 1.0)
+			mi_s.rotation.y = face_yaw + float(pid) * 0.45
+			p_root.add_child(mi_s)
+		if m_pcap != null:
+			var mi_c := MeshInstance3D.new()
+			mi_c.mesh = m_pcap
+			mi_c.position = Vector3(0.0, ph, 0.0)
+			mi_c.rotation.y = face_yaw
+			p_root.add_child(mi_c)
+
+		# Solid cover colliders (Layer 1, "stone" -> blocks both player clipping AND dragon hydro-breath rays!)
+		_add_solid_box(p_root, Vector3(0.0, 0.92, 0.0), Vector3(3.95, 1.85, 3.95), rad_to_deg(face_yaw), 1, "stone")
+		_add_solid_cylinder(p_root, Vector3(0.0, 1.80 + (ph - 1.80) * 0.5, 0.0), 1.38, maxf(3.0, ph - 1.80), 1, "stone")
+		_add_solid_cylinder(p_root, Vector3(0.0, ph - 0.80, 0.0), 2.75, 1.65, 1, "stone")
+		solid_prop_registry.append({"kind": "dragon_pillar", "pos": ppos})
+
+		# Floating Rotating Summit Resonance Crystal (镇龙灵晶 — floats cleanly ABOVE the perched Yinglong!)
+		var crys_root := Node3D.new()
+		crys_root.name = "PillarCrystal_%d" % pid
+		crys_root.position = Vector3(0.0, ph + 5.85, 0.0)
+		p_root.add_child(crys_root)
+		if m_pcrys != null:
+			var mi_k := MeshInstance3D.new()
+			mi_k.mesh = m_pcrys
+			crys_root.add_child(mi_k)
+		var glow_halo := MeshInstance3D.new()
+		var gsm := SphereMesh.new()
+		gsm.radius = 0.88
+		gsm.height = 1.76
+		glow_halo.mesh = gsm
+		var c_mat := StandardMaterial3D.new()
+		c_mat.albedo_color = Color(0.24, 0.92, 1.0, 0.16)
+		c_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		c_mat.emission_enabled = true
+		c_mat.emission = Color("2ae6ff")
+		c_mat.emission_energy_multiplier = 2.0
+		c_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+		glow_halo.material_override = c_mat
+		glow_halo.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		crys_root.add_child(glow_halo)
+
+		var perch_w := ppos + Vector3(0.0, ph, 0.0)
+		var crys_w := ppos + Vector3(0.0, ph + 5.85, 0.0)
+		dragon_pillars.append({
+			"id": pid,
+			"name": str(pd.name),
+			"pos": ppos,
+			"height": ph,
+			"perch_pos": perch_w,
+			"crystal_pos": crys_w,
+			"root": p_root,
+			"crystal_node": crys_root,
+			"crystal_halo": glow_halo,
+			"crystal_mat": c_mat,
+			"alive": true,
+			"energized": false,
+		})
+
+	# 5. Dragon Harbor Storm Ward Ring (R=44m, glows dramatically once Dragon Boss erupts!)
 	dragon_storm_ring = MeshInstance3D.new()
 	var srm := TorusMesh.new()
-	srm.inner_radius = 29.8
-	srm.outer_radius = 30.8
-	srm.rings = 48
+	srm.inner_radius = ChengzhuangLayout.CLOUD_ARENA_RADIUS - 0.5
+	srm.outer_radius = ChengzhuangLayout.CLOUD_ARENA_RADIUS + 0.6
+	srm.rings = 64
 	dragon_storm_ring.mesh = srm
 	dragon_storm_ring.position = Vector3(hc.x, ChengzhuangLayout.LAND_Y + 0.35, hc.z)
-	dragon_storm_ring.scale = Vector3(1.0, 0.25, 1.0)
+	dragon_storm_ring.scale = Vector3(1.0, 0.28, 1.0)
 	var srmat := StandardMaterial3D.new()
 	srmat.albedo_color = Color("2ae6ff")
 	srmat.emission_enabled = true
@@ -1913,14 +2001,14 @@ func _build_north_dragon_harbor():
 	dragon_arena_root.add_child(dragon_storm_ring)
 
 	dragon_light = OmniLight3D.new()
-	dragon_light.position = Vector3(hc.x, 12.0, hc.z)
+	dragon_light.position = Vector3(hc.x, 18.0, hc.z)
 	dragon_light.light_color = Color("3ce8ff")
-	dragon_light.light_energy = 1.8
-	dragon_light.omni_range = 48.0
+	dragon_light.light_energy = 2.2
+	dragon_light.omni_range = 68.0
 	dragon_arena_root.add_child(dragon_light)
 
 	var hlbl := Label3D.new()
-	hlbl.text = "盘龙古渡 · 龙潭深水港\n靠近深水龙潭将惊醒「沧澜镇水真龙」"
+	hlbl.text = "盘龙古渡 · 九柱龙潭深水港\n靠近深水龙潭将惊醒「沧澜镇水应龙」"
 	hlbl.font = game.font
 	hlbl.font_size = 44
 	hlbl.pixel_size = 0.0068
@@ -1929,20 +2017,20 @@ func _build_north_dragon_harbor():
 	hlbl.outline_modulate = Color("061c24")
 	hlbl.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
 	hlbl.position = Vector3(0.0, ChengzhuangLayout.LAND_Y + 5.8, -112.0)
-	hlbl.visibility_range_end = 68.0
+	hlbl.visibility_range_end = 74.0
 	dragon_arena_root.add_child(hlbl)
 
 
 func _outer_vista_height(x: float, z: float) -> float:
 	## 100% continuous Jiangnan outer countryside heightfield:
-	## Equals ChengzhuangLayout.terrain_height(x, z) to 0.000m along EVERY border vertex (X=+-120, Z=+90, Z=-190),
+	## Equals ChengzhuangLayout.terrain_height(x, z) to 0.000m along EVERY border vertex (X=+-120, Z=+90, Z=-224),
 	## then smoothly flows into meandering outer riverbanks & gentle rolling mulberry hills!
 	var cx_in := clampf(x, ChengzhuangLayout.MIN_X, ChengzhuangLayout.MAX_X)
 	var cz_in := clampf(z, ChengzhuangLayout.MIN_Z, ChengzhuangLayout.MAX_Z)
-	var d_out := maxf(0.0, maxf(absf(x) - 120.0, maxf(z - 90.0, -190.0 - z)))
+	var d_out := maxf(0.0, maxf(absf(x) - ChengzhuangLayout.MAX_X, maxf(z - ChengzhuangLayout.MAX_Z, ChengzhuangLayout.MIN_Z - z)))
 
 	# Border-matched base land height (smoothly joins inner edge_d lift without ANY step!)
-	var edge_d_b := maxf(absf(cx_in) - 103.0, maxf(cz_in - 76.0, -172.0 - cz_in))
+	var edge_d_b := maxf(absf(cx_in) - 103.0, maxf(cz_in - 76.0, -205.5 - cz_in))
 	var base := ChengzhuangLayout.LAND_Y + clampf(edge_d_b * 0.022, 0.0, 0.42) + sin(x * 0.055) * cos(z * 0.048) * 0.14 * exp(-d_out * 0.025)
 	var hill_ramp := ChengzhuangLayout._smoothstep(6.0, 65.0, d_out)
 	var hills := (sin(x * 0.014 + 0.6) * cos(z * 0.013) * 0.5 + 0.5) * clampf(d_out * 0.050, 0.0, 14.5) * hill_ramp
@@ -1962,10 +2050,10 @@ func _outer_vista_height(x: float, z: float) -> float:
 		var meander_e := ChengzhuangLayout._smoothstep(4.0, 140.0, maxf(0.0, x - 120.0))
 		var e_cz := -72.0 + sin((x - 120.0) * 0.016) * 12.0 * meander_e
 		wf = maxf(wf, 1.0 - ChengzhuangLayout._smoothstep(3.2, 6.2 + meander_e * 3.5, absf(z - e_cz)))
-	# Broad misty outer river basin far North behind Dragon Harbor (Z < -202)
-	if z < -194.0:
-		var n_cx := sin((z + 194.0) * 0.012) * 26.0
-		wf = maxf(wf, (1.0 - ChengzhuangLayout._smoothstep(14.0, 26.0, absf(x - n_cx))) * ChengzhuangLayout._smoothstep(-194.0, -230.0, z))
+	# Broad misty outer river basin far North behind Dragon Harbor (Z < -228)
+	if z < ChengzhuangLayout.MIN_Z - 4.0:
+		var n_cx := sin((z - ChengzhuangLayout.MIN_Z + 4.0) * 0.012) * 26.0
+		wf = maxf(wf, (1.0 - ChengzhuangLayout._smoothstep(14.0, 26.0, absf(x - n_cx))) * ChengzhuangLayout._smoothstep(ChengzhuangLayout.MIN_Z - 4.0, ChengzhuangLayout.MIN_Z - 40.0, z))
 
 	var outer_h := lerpf(base, ChengzhuangLayout.CANAL_BED_Y, clampf(wf, 0.0, 1.0))
 	if d_out < 12.0:
@@ -1996,7 +2084,7 @@ func _append_outer_skirt_ring(st: SurfaceTool, gx_min: float, gx_max: float, gz_
 			for pt in [p00, p10, p11, p00, p11, p01]:
 				# Gently tuck the 4m overlap apron slightly beneath inner ChengzhuangTerrain -> 0 T-junction cracks & 0 Z-fighting!
 				var v: Vector3 = pt
-				if absf(v.x) < 119.5 and v.z > -189.5 and v.z < 89.5:
+				if absf(v.x) < ChengzhuangLayout.MAX_X - 0.5 and v.z > ChengzhuangLayout.MIN_Z + 0.5 and v.z < ChengzhuangLayout.MAX_Z - 0.5:
 					v.y -= 0.045
 				st.set_uv(Vector2(v.x * 0.16, v.z * 0.16))
 				st.add_vertex(v)
@@ -2054,12 +2142,12 @@ func _build_perimeter_waterworks_and_outer_vista():
 	w_sheet3.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root.add_child(w_sheet3)
 
-	# Distant decorative North Vista Culvert Bridge framing the outer basin at (0, -186)
-	_place_port(root, "cz_culvert_gate", Vector3(0.0, 0.0, -186.0), 0.0, 1.15, false)
+	# Distant decorative North Vista Culvert Bridge framing the outer basin far beyond Pillar P0 & north fence!
+	_place_port(root, "cz_culvert_gate", Vector3(0.0, 0.0, -230.0), 0.0, 1.15, false)
 
 	# 2. Continuous Gap-Free Jiangnan Cedar-Stake & Woven Bamboo Perimeter Fences (4.45m pitch on 4.70m panels = 0.25m post overlap!)
 	var fence_tx: Array = []
-	var fz := -169.2
+	var fz := -203.2
 	while fz <= 73.8:
 		if not (fz > 20.2 and fz < 35.8) and not (fz > -105.8 and fz < -90.2):
 			var gy_w := ChengzhuangLayout.terrain_height(-102.5, fz)
@@ -2075,18 +2163,18 @@ func _build_perimeter_waterworks_and_outer_vista():
 		var gy_s := ChengzhuangLayout.terrain_height(fx, 75.5)
 		if gy_s > 0.35:
 			fence_tx.append(Transform3D(Basis.IDENTITY, Vector3(fx, gy_s, 75.5)))
-		var gy_n := ChengzhuangLayout.terrain_height(fx, -171.5)
+		var gy_n := ChengzhuangLayout.terrain_height(fx, -205.5)
 		if gy_n > 0.35:
-			fence_tx.append(Transform3D(Basis.IDENTITY, Vector3(fx, gy_n, -171.5)))
+			fence_tx.append(Transform3D(Basis.IDENTITY, Vector3(fx, gy_n, -205.5)))
 		fx += 4.45
-	_add_multimesh_batch(root, "PerimeterBambooFences", PORT_GLB, "cz_bamboo_weir_fence", fence_tx, false, 175.0)
-	# Exact centerline boundary colliders (LAYER_BULLET_PASS, centered DEAD ON X=+-102.5 & Z=+75.5/-171.5 -> ZERO fence clipping!)
-	_add_solid_box(root, Vector3(-102.5, 2.2, -48.0), Vector3(0.72, 4.4, 249.0), 0.0, LAYER_BULLET_PASS, "wood")
-	_add_solid_box(root, Vector3( 102.5, 2.2, -48.0), Vector3(0.72, 4.4, 249.0), 0.0, LAYER_BULLET_PASS, "wood")
-	_add_solid_box(root, Vector3(0.0, 2.2,  75.5), Vector3(206.0, 4.4, 0.72), 0.0, LAYER_BULLET_PASS, "wood")
-	_add_solid_box(root, Vector3(0.0, 2.2, -171.5), Vector3(206.0, 4.4, 0.72), 0.0, LAYER_BULLET_PASS, "wood")
+	_add_multimesh_batch(root, "PerimeterBambooFences", PORT_GLB, "cz_bamboo_weir_fence", fence_tx, false, 185.0)
+	# Exact centerline boundary colliders (LAYER_BULLET_PASS, centered DEAD ON X=+-102.5 & Z=+75.5/-205.5 -> ZERO fence clipping!)
+	_add_solid_box(root, Vector3(-102.5, 2.2, -65.0), Vector3(0.72, 4.4, 282.5), 0.0, LAYER_BULLET_PASS, "wood")
+	_add_solid_box(root, Vector3( 102.5, 2.2, -65.0), Vector3(0.72, 4.4, 282.5), 0.0, LAYER_BULLET_PASS, "wood")
+	_add_solid_box(root, Vector3(0.0, 2.2,   75.5), Vector3(206.0, 4.4, 0.72), 0.0, LAYER_BULLET_PASS, "wood")
+	_add_solid_box(root, Vector3(0.0, 2.2, -205.5), Vector3(206.0, 4.4, 0.72), 0.0, LAYER_BULLET_PASS, "wood")
 
-	# 3. Seamless 880m x 840m Outer Jiangnan River-Town Vista (MATCHING world-space PBR grass/bank/mud + smooth 4m near collar!)
+	# 3. Seamless 880m x 896m Outer Jiangnan River-Town Vista (MATCHING world-space PBR grass/bank/mud + smooth 4m near collar!)
 	var vista_root := Node3D.new()
 	vista_root.name = "ChengzhuangOuterVista"
 	root.add_child(vista_root)
@@ -2106,7 +2194,7 @@ void fragment() {
 	vec3 shallow_c = vec3(0.11, 0.37, 0.38);
 	vec3 deep_c = vec3(0.03, 0.14, 0.21);
 	vec3 sky_c = vec3(0.56, 0.78, 0.86);
-	float dist_f = clamp((length(v_wp.xz - vec2(0.0, -50.0)) - 135.0) / 290.0, 0.0, 1.0);
+	float dist_f = clamp((length(v_wp.xz - vec2(0.0, -67.0)) - 145.0) / 290.0, 0.0, 1.0);
 	vec3 base_c = mix(deep_c, shallow_c, 0.42 + w1 * 0.22 + w2 * 0.10);
 	vec3 col = mix(base_c, sky_c, clamp(fres * 0.48 + dist_f * 0.42, 0.0, 0.88));
 	ALBEDO = col;
@@ -2118,10 +2206,10 @@ void fragment() {
 	var ext_water_mat := ShaderMaterial.new()
 	ext_water_mat.shader = ext_water_sh
 	for wwing in [
-		[Vector3(-280.0, -0.01, -50.0), Vector2(320.5, 840.0)],  # West horizon river wing
-		[Vector3( 280.0, -0.01, -50.0), Vector2(320.5, 840.0)],  # East horizon river wing
-		[Vector3(   0.0, -0.01, -355.0), Vector2(240.5, 330.5)], # North horizon river wing
-		[Vector3(   0.0, -0.01,  215.0), Vector2(240.5, 250.5)], # South horizon river wing
+		[Vector3(-280.0, -0.01, -96.0), Vector2(320.5, 896.0)],  # West horizon river wing
+		[Vector3( 280.0, -0.01, -96.0), Vector2(320.5, 896.0)],  # East horizon river wing
+		[Vector3(   0.0, -0.01, -384.0), Vector2(240.5, 320.5)], # North horizon river wing
+		[Vector3(   0.0, -0.01,  221.0), Vector2(240.5, 262.5)], # South horizon river wing
 	]:
 		var wm := MeshInstance3D.new()
 		var wp := PlaneMesh.new()
@@ -2132,17 +2220,17 @@ void fragment() {
 		wm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		vista_root.add_child(wm)
 
-	# 3b. Two-Tier Outer Countryside Skirt Mesh (4m fine bank collar [-184..184]x[-250..150] + 16m distant hills!)
+	# 3b. Two-Tier Outer Countryside Skirt Mesh (4m fine bank collar [-184..184]x[-288..160] + 16m distant hills!)
 	# Exact integer grid alignment (0 cracks) + 4m tucked apron beneath inner border + matching world-space PBR shader!
 	var st_near := SurfaceTool.new()
 	st_near.begin(Mesh.PRIMITIVE_TRIANGLES)
-	_append_outer_skirt_ring(st_near, -184.0, 184.0, -250.0, 150.0, -116.0, 116.0, -186.0, 86.0, 4.0)
+	_append_outer_skirt_ring(st_near, -184.0, 184.0, -288.0, 160.0, -116.0, 116.0, -220.0, 86.0, 4.0)
 	st_near.generate_normals()
 	var outer_near_mesh := st_near.commit()
 
 	var st_far := SurfaceTool.new()
 	st_far.begin(Mesh.PRIMITIVE_TRIANGLES)
-	_append_outer_skirt_ring(st_far, -440.0, 440.0, -506.0, 342.0, -184.0, 184.0, -250.0, 150.0, 16.0)
+	_append_outer_skirt_ring(st_far, -440.0, 440.0, -544.0, 352.0, -184.0, 184.0, -288.0, 160.0, 16.0)
 	st_far.generate_normals()
 	var outer_far_mesh := st_far.commit()
 
@@ -2177,7 +2265,7 @@ void fragment() {
 	near_alb *= mix(1.0, 0.68, shore_wet);
 
 	// Beyond 165m, smoothly blend into painterly Jiangnan celadon-olive hills so distant slopes never tile!
-	float d_out = max(0.0, max(abs(v_world_pos.x) - 120.0, max(v_world_pos.z - 90.0, -190.0 - v_world_pos.z)));
+	float d_out = max(0.0, max(abs(v_world_pos.x) - 120.0, max(v_world_pos.z - 90.0, -224.0 - v_world_pos.z)));
 	float far_t = smoothstep(45.0, 210.0, d_out);
 	vec3 far_hill = mix(vec3(0.26, 0.36, 0.22), vec3(0.22, 0.34, 0.26), smoothstep(1.5, 9.0, v_world_pos.y));
 	far_hill *= (1.0 + sin(v_world_pos.x * 0.025) * cos(v_world_pos.z * 0.028) * 0.08);
@@ -2245,7 +2333,7 @@ void fragment() {
 		var rad := vrng.randf_range(148.0, 295.0)
 		var hx := cos(ang) * rad
 		var hz := -50.0 + sin(ang) * rad * 1.12
-		if hx > -128.0 and hx < 128.0 and hz > -198.0 and hz < 98.0:
+		if hx > -128.0 and hx < 128.0 and hz > -232.0 and hz < 98.0:
 			continue
 		var hy := _outer_vista_height(hx, hz)
 		if hy < 0.75 or hy > 8.5:
@@ -2260,7 +2348,7 @@ void fragment() {
 		var rad2 := vrng.randf_range(134.0, 325.0)
 		var tx := cos(ang2) * rad2
 		var tz := -50.0 + sin(ang2) * rad2 * 1.15
-		if tx > -124.0 and tx < 124.0 and tz > -194.0 and tz < 94.0:
+		if tx > -124.0 and tx < 124.0 and tz > -228.0 and tz < 94.0:
 			continue
 		var ty := _outer_vista_height(tx, tz)
 		if ty < 0.55:
@@ -2360,9 +2448,9 @@ func _build_watertown_foliage_and_props():
 		Vector3(-76.0, 0, -28.0), Vector3(-92.0, 0, -6.0),
 		Vector3(49.5, 0, -2.0), Vector3(49.5, 0, -48.0), Vector3(86.0, 0, -44.0),
 		Vector3(56.0, 0, -82.0), Vector3(80.0, 0, -78.0), Vector3(84.0, 0, -60.0),
-		Vector3(-34.0, 0, -112.0), Vector3(34.0, 0, -112.0),
-		Vector3(-36.0, 0, -152.0), Vector3(36.0, 0, -152.0),
-		Vector3(-18.0, 0, -170.0), Vector3(18.0, 0, -170.0),
+		Vector3(-52.0, 0, -114.0), Vector3(52.0, 0, -114.0),
+		Vector3(-54.0, 0, -162.0), Vector3(54.0, 0, -162.0),
+		Vector3(-24.0, 0, -200.0), Vector3(24.0, 0, -200.0),
 	]
 	for wp in willow_spots:
 		var gy := ChengzhuangLayout.terrain_height(wp.x, wp.z)
@@ -2387,8 +2475,8 @@ func _build_watertown_foliage_and_props():
 	var hill_groves := [
 		Vector3(-96.0, 0,  64.0), Vector3(-99.0, 0,  42.0), Vector3(-98.0, 0,  16.0), Vector3(-99.0, 0, -14.0),
 		Vector3(-98.0, 0, -44.0), Vector3(-96.0, 0, -74.0), Vector3(-92.0, 0, -108.0), Vector3(-84.0, 0, -134.0),
-		Vector3(-64.0, 0, -144.0), Vector3(-48.0, 0, -164.0), Vector3(-28.0, 0, -168.0), Vector3(  0.0, 0, -169.0),
-		Vector3( 28.0, 0, -168.0), Vector3( 48.0, 0, -164.0), Vector3( 66.0, 0, -142.0), Vector3( 86.0, 0, -130.0),
+		Vector3(-68.0, 0, -148.0), Vector3(-62.0, 0, -184.0), Vector3(-36.0, 0, -199.0), Vector3(  0.0, 0, -201.0),
+		Vector3( 36.0, 0, -199.0), Vector3( 62.0, 0, -184.0), Vector3( 68.0, 0, -148.0), Vector3( 86.0, 0, -130.0),
 		Vector3( 94.0, 0, -104.0), Vector3( 98.0, 0, -78.0), Vector3( 98.0, 0, -46.0), Vector3( 98.0, 0, -16.0),
 		Vector3( 98.0, 0,  14.0), Vector3( 98.0, 0,  44.0), Vector3( 95.0, 0,  64.0),
 		Vector3(-74.0, 0,  68.0), Vector3(-50.0, 0,  71.0), Vector3( 50.0, 0,  71.0), Vector3( 74.0, 0,  68.0),
@@ -2456,7 +2544,7 @@ func _build_watertown_foliage_and_props():
 		Vector3(-52.0, 0, 12.0), Vector3(-54.0, 0, -4.0), Vector3(-61.0, 0, -24.0), Vector3(-76.0, 0, -4.0),
 		Vector3(-52.0, 0, -34.0), Vector3(-52.0, 0, -76.0), Vector3(-48.0, 0, -110.0), Vector3(-26.0, 0, -118.0),
 		Vector3( 52.0, 0, 12.0), Vector3( 52.0, 0, -24.0), Vector3( 54.0, 0, -56.0), Vector3( 72.0, 0, -56.0),
-		Vector3( 26.0, 0, -118.0), Vector3(-30.0, 0, -142.0), Vector3(30.0, 0, -142.0), Vector3(0.0, 0, -166.0),
+		Vector3( 26.0, 0, -114.0), Vector3(-48.0, 0, -156.0), Vector3(48.0, 0, -156.0), Vector3(0.0, 0, -198.0),
 	]
 	for wfp in wf_spots:
 		var wy := ChengzhuangLayout.terrain_height(wfp.x, wfp.z)
@@ -2492,7 +2580,7 @@ func _build_watertown_foliage_and_props():
 	for rk in [
 		Vector3(-92.0, 0.0, -96.0), Vector3(-76.0, 0.0, -112.0),
 		Vector3( 92.0, 0.0, -64.0), Vector3( 90.0, 0.0, -112.0),
-		Vector3(-38.0, 0.0, -168.0), Vector3( 38.0, 0.0, -168.0),
+		Vector3(-56.0, 0.0, -196.0), Vector3( 56.0, 0.0, -196.0),
 	]:
 		var by := ChengzhuangLayout.terrain_height(rk.x, rk.z)
 		var rsc := rng.randf_range(0.85, 1.25)
@@ -2673,3 +2761,46 @@ func highlight_safe_pillar(correct_idx: int):
 		else:
 			dmat.albedo_color = Color(1.0, 0.34, 0.26, 0.24)
 			dmat.emission = Color("ff4c3b")
+
+
+func reset_dragon_pillar_crystals():
+	for pinfo in dragon_pillars:
+		pinfo.alive = true
+		pinfo.energized = false
+		var cnode: Node3D = pinfo.get("crystal_node")
+		if is_instance_valid(cnode):
+			cnode.visible = true
+		var cmat: StandardMaterial3D = pinfo.get("crystal_mat")
+		if cmat != null:
+			cmat.albedo_color = Color(0.24, 0.92, 1.0, 0.16)
+			cmat.emission = Color("2ae6ff")
+			cmat.emission_energy_multiplier = 2.0
+
+
+func set_pillar_crystal_alive(pid: int, alive: bool):
+	if pid < 0 or pid >= dragon_pillars.size():
+		return
+	var pinfo: Dictionary = dragon_pillars[pid]
+	pinfo.alive = alive
+	if not alive:
+		pinfo.energized = false
+	var cnode: Node3D = pinfo.get("crystal_node")
+	if is_instance_valid(cnode):
+		cnode.visible = alive
+
+
+func set_pillar_energized(pid: int, energized: bool, gold_mode: bool = false):
+	if pid < 0 or pid >= dragon_pillars.size():
+		return
+	var pinfo: Dictionary = dragon_pillars[pid]
+	pinfo.energized = energized and bool(pinfo.get("alive", true))
+	var cmat: StandardMaterial3D = pinfo.get("crystal_mat")
+	if cmat != null:
+		if pinfo.energized:
+			cmat.albedo_color = Color(1.0, 0.86, 0.28, 0.36) if gold_mode else Color(0.45, 0.98, 1.0, 0.36)
+			cmat.emission = Color("ffd854") if gold_mode else Color("5cf6ff")
+			cmat.emission_energy_multiplier = 3.8
+		else:
+			cmat.albedo_color = Color(0.24, 0.92, 1.0, 0.16)
+			cmat.emission = Color("2ae6ff")
+			cmat.emission_energy_multiplier = 2.0

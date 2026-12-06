@@ -46,7 +46,7 @@ func _run():
 	await frames(5)
 
 	# 1. Version, 3D War Map SEC-01C Unlock & 3-Tier Deploy UI!
-	verify(game.VERSION == "0.10.1", "v0.10.1 boots cleanly")
+	verify(game.VERSION == "0.10.2", "v0.10.2 boots cleanly")
 	verify(game.rules.is_map_unlocked("chengzhuang"), "SEC-01C Chengzhuang River Port is unlocked out of the box")
 	game._select_nav_theater("yanshan")
 	await frames(2)
@@ -70,12 +70,17 @@ func _run():
 			cz_assets_ok = false
 	verify(cz_assets_ok and game.Rules.total_catalog_count() == 120, "All 6 Chengzhuang collectibles resolve sculpted 3D meshes, 256px Cycles icons & offline US English voices (120 total)")
 
-	# Verify 5 Dragon/Water + 5 v0.10.1 Environmental Wading/Cascade/Foliage procedural SFX exist
+	# Verify 11 Dragon/Water + 5 v0.10.1 Environmental Wading/Cascade/Foliage + 7 NEW v0.10.2 CC0 Dragon SFX exist!
 	var sfx_ok := true
-	for sfx_name in ["dragon_roar", "water_eruption", "tidal_wave", "thunder_strike", "oar_splash", "wade_step_shallow", "wade_step_deep", "water_enter_body", "waterwheel_cascade", "foliage_rustle"]:
+	for sfx_name in [
+		"dragon_roar", "water_eruption", "tidal_wave", "thunder_strike", "oar_splash",
+		"wade_step_shallow", "wade_step_deep", "water_enter_body", "waterwheel_cascade", "foliage_rustle",
+		"dragon_wing_beat", "dragon_perch_land", "dragon_takeoff", "dragon_breath_roar",
+		"pillar_crystal_shatter", "lightning_chain_arc", "wave_dodge_whoosh",
+	]:
 		if not ResourceLoader.exists("res://assets/sfx/" + sfx_name + ".wav"):
 			sfx_ok = false
-	verify(sfx_ok, "All 10 Dragon, Water-Town, Wading, Cascade & Foliage SFX WAVs are present")
+	verify(sfx_ok, "All 17 Dragon, Water-Town, Wading, Cascade, Wingbeat, Breath, Crystal & Wave-Dodge SFX WAVs are present")
 
 	# Verify Yanshan v0.10.1 Sync: Layer 2048 bullet-pass bamboo/rocks & GPU SoftFlora bending active on Yanshan!
 	var ys_bp_count := 0
@@ -92,9 +97,9 @@ func _run():
 	verify(absf(game.time_left - 1200.0) <= 5.0 and game.rules.required_outposts() == 3 and game.rules.extraction_score_required() == 520 and absf(game.rules.required_extract_accuracy() - 0.65) < 0.01, "Chengzhuang Normal Mode: 20m (1200s), 3 camps, 520 score, 65% accuracy")
 	verify(game.dragon_boss.max_hp == 6000 and game.dragon_boss.total_phases == 4, "Chengzhuang Normal Dragon Boss configured at 6,000 HP / 4 phases")
 
-	# 4. Verify 240m x 280m Layout, 7 Walkable Bridges, Canal Hydrology & Walkable Granary!
+	# 4. Verify Expanded 240m x 314m Layout (with 88m 9-Pillar North Dragon Sanctuary!), 7 Walkable Bridges, Canal Hydrology & Walkable Granary!
 	var lay = game.active_layout
-	verify(lay.MAX_X - lay.MIN_X == 240.0 and lay.MAX_Z - lay.MIN_Z == 280.0, "Chengzhuang River Port spans full 240m x 280m (67,200 m²)")
+	verify(lay.MAX_X - lay.MIN_X == 240.0 and lay.MAX_Z - lay.MIN_Z == 314.0, "Chengzhuang River Port spans expanded 240m x 314m (75,360 m²) with 88m 9-Pillar Dragon Sanctuary")
 	verify(lay.is_in_canal_water(0.0, 28.0) and lay.height(0.0, 28.0) > lay.LAND_Y + 0.5, "South Central Stone Bridge spans cleanly above South Canal water")
 	var bridges_walkable := true
 	var bridges_bank_connected := true
@@ -213,7 +218,7 @@ func _run():
 	verify(npc_pass_ok, "All 5 named NPCs & 8 strolling villagers reside on LAYER_BULLET_PASS (2048): solid to player, bullets pass cleanly with zero air-wall bullet holes")
 	# Verify seamless outer terrain skirt continuity (0.000m height step at X=+-120 & Z=+90/-190) + metal drums & tagged surfaces!
 	var seam_err := 0.0
-	for s_pt in [Vector2(120.0, 28.0), Vector2(120.0, 20.0), Vector2(120.0, 45.0), Vector2(-120.0, 28.0), Vector2(0.0, 90.0), Vector2(0.0, -190.0)]:
+	for s_pt in [Vector2(120.0, 28.0), Vector2(120.0, 20.0), Vector2(120.0, 45.0), Vector2(-120.0, 28.0), Vector2(0.0, 90.0), Vector2(0.0, -224.0)]:
 		var h_in: float = lay.terrain_height(s_pt.x, s_pt.y)
 		var h_out: float = game.chengzhuang_world._outer_vista_height(s_pt.x, s_pt.y)
 		seam_err = maxf(seam_err, absf(h_in - h_out))
@@ -279,10 +284,24 @@ func _run():
 	game.player.position = lay.SHORTCUT_EXIT + Vector3(0.0, 0.0, 1.5)
 	verify(game.active_extraction_distance() < 3.0, "Unlocked East Lock-Gate Shortcut Extraction Dock registers within extraction radius")
 
-	# 4 Scenic Overlook Memory Viewpoints + Kid Abao Turn-In!
-	for vp in lay.SCENIC_VIEWPOINTS:
+	# 4 Scenic Overlook Memory Viewpoints + Full Camera Switch & Restore Verification + Kid Abao Turn-In!
+	var scenic_cam_ok := true
+	for vpi in lay.SCENIC_VIEWPOINTS.size():
+		var vp: Dictionary = lay.SCENIC_VIEWPOINTS[vpi]
 		game.player.position = vp.pos + Vector3(0.0, 0.0, 0.8)
 		game.chengzhuang_events.try_interact()
+		if not (game.chengzhuang_events.scenic_active and game.chengzhuang_events.scenic_cam.current and game.paused):
+			scenic_cam_ok = false
+		if vpi < 3:
+			# Advance real 2.8s scenic glide to natural completion!
+			game.chengzhuang_events._process(1.45)
+			game.chengzhuang_events._process(1.45)
+		else:
+			# Verify early Esc/Space cancel cleanly restores player camera as well!
+			game.chengzhuang_events.cancel_active_ui()
+		if game.chengzhuang_events.scenic_active or game.chengzhuang_events.scenic_cam.current or not game.player.camera.current or game.paused:
+			scenic_cam_ok = false
+	verify(scenic_cam_ok, "All 4 Scenic Overlook Viewpoints glide scenic_cam cleanly and restore player.camera.current=true & unpaused (zero stuck camera!)")
 	verify(game.chengzhuang_events.viewpoints_visited.size() == 4 and game.chengzhuang_events.quest_states.scenic == "ready_to_turn_in", "All 4 Scenic Overlook Viewpoints visited cleanly & light Kid Abao's turn-in beam")
 	game.player.position = lay.NPC_KID_ABAO_POS + Vector3(0.0, 0.0, 1.5)
 	game.chengzhuang_events.try_interact()
@@ -295,14 +314,71 @@ func _run():
 	game.chengzhuang_events.cancel_active_ui()
 	verify(not game.chengzhuang_events.is_busy(), "Esc/close restores live gameplay cleanly")
 
-	# 6. Verify Normal Mode Dragon Boss Proximity Emergence (<= 26m), 100% Outdoor Isolation, Scale Deflection, 3-Orb Stagger, 5 Attacks & 4-Phase Victory!
-	verify(not game.dragon_boss.raid_active and not game.dragon_boss.emerged, "Azure River Dragon lurks submerged before player approaches North Dragon Harbor")
-	game.player.position = lay.BOSS_PLAYER_ENTRY  # 22.5m from Deep Dragon Pool (<= 26m!)
+	# 6. Verify v0.10.2 Flagship Boss Overhaul: 9 Monumental Dragon Pillars, Wide 3D Aerial Flight, Perch Rest,
+	#    Pillar-Cover Breath Block, Crystal Shatter Stagger, Fair Jump-Dodge Tsunami Wave & 4-Phase Victory!
+	verify(game.chengzhuang_world.dragon_pillars.size() == 9 and game.dragon_boss.pillar_crystal_areas.size() == 9, "North Dragon Sanctuary mounts all 9 Monumental Dragon Pillars with 9 shootable Summit Resonance Crystals")
+	verify(not game.dragon_boss.raid_active and not game.dragon_boss.emerged, "Azure River Yinglong lurks submerged before player approaches 9-Pillar Dragon Harbor")
+	game.player.position = lay.BOSS_PLAYER_ENTRY  # 32.0m from Deep Dragon Pool (<= 36m!)
 	game.dragon_boss.update(0.05)
-	verify(game.dragon_boss.raid_active and game.dragon_boss.emerged and game.dragon_boss.cine_active and game.dragon_boss.cine_kind == "emerge", "Approaching <= 26m triggers 3.2s Water-Eruption Emergence Cutscene!")
+	verify(game.dragon_boss.raid_active and game.dragon_boss.emerged and game.dragon_boss.cine_active and game.dragon_boss.cine_kind == "emerge", "Approaching <= 36m triggers 3.2s Water-Eruption Emergence Cutscene!")
 	verify(game.combat.is_campus_event_isolated(), "Dragon Boss activates 100% Outdoor Mistbound Arena Isolation (zero soldier interference!)")
 	game.dragon_boss.finish_cinematic_for_test()
-	verify(not game.dragon_boss.cine_active and game.dragon_boss.word_orbs.size() == 4, "After emergence cutscene, 4 glowing English Word Orbs orbit the Dragon's coils")
+	verify(not game.dragon_boss.cine_active and game.dragon_boss.word_orbs.size() == 4, "After emergence cutscene, 4 glowing English Word Orbs orbit & Yinglong enters 3D aerial patrol")
+	var anim_cnt: int = game.dragon_boss.dragon_anim.get_animation_list().size() if is_instance_valid(game.dragon_boss.dragon_anim) else 0
+	verify(anim_cnt >= 10, "Upgraded CC0-rigged Azure River Yinglong exposes >= 10 skeletal motion clips (actual=%d)" % anim_cnt)
+
+	# 6a. Verify REAL wide 3D aerial flight displacement across the 9-Pillar sky (NOT stationary over a puddle!)
+	var p_fly0: Vector3 = game.dragon_boss.dragon_root.position
+	var max_fly_span := 0.0
+	for _fs in 50:
+		game.dragon_boss.update(0.10)
+		max_fly_span = maxf(max_fly_span, p_fly0.distance_to(game.dragon_boss.dragon_root.position))
+	verify(max_fly_span >= 24.0, "Yinglong soars actively across vast 3D 9-Pillar airspace (5s flight span=%.1fm >= 24m)" % max_fly_span)
+
+	# 6b. Verify FAIR Tsunami Wave Jump-Dodge Physics: jumping right as curling crest reaches player = 0 dmg + perfect_wave_dodges++!
+	game.dragon_boss._clear_active_hazards()
+	game.dragon_boss.spawn_tsunami_wave_for_test()
+	var hp_pre_jump: int = game.combat.health + int(game.combat.shield)
+	var dodge_before: int = game.dragon_boss.perfect_wave_dodges
+	game.player.position = lay.BOSS_SPAWN_POS + Vector3(0.0, lay.LAND_Y + 0.05 + 0.36, 18.0)  # Airborne right over r=18m crest!
+	game.player.velocity = Vector3(0.0, 3.2, 0.0)
+	var wave_hz: Dictionary = game.dragon_boss.active_hazards[0]
+	wave_hz.age = (18.0 - 4.5) / float(wave_hz.spd) - 0.02  # Advance wave crest right to r=18.0m!
+	game.dragon_boss.update(0.025)
+	var hp_post_jump: int = game.combat.health + int(game.combat.shield)
+	verify(hp_post_jump == hp_pre_jump and game.dragon_boss.perfect_wave_dodges > dodge_before, "Fair Jump-Dodge: pressing [Space] as curling Tsunami Wave reaches boots yields 0 dmg & awards Perfect Wave Dodge!")
+
+	# Grounded standing check (NOT jumping when crest passes) must still deal damage!
+	game.dragon_boss._clear_active_hazards()
+	game.dragon_boss.spawn_tsunami_wave_for_test()
+	var hp_pre_hit: int = game.combat.health + int(game.combat.shield)
+	game.player.position = lay.BOSS_SPAWN_POS + Vector3(0.0, lay.LAND_Y + 0.05, 18.0)
+	game.player.velocity = Vector3.ZERO
+	var wave_hz2: Dictionary = game.dragon_boss.active_hazards[0]
+	wave_hz2.age = (18.0 - 4.5) / float(wave_hz2.spd) - 0.02
+	game.dragon_boss.update(0.025)
+	verify((game.combat.health + int(game.combat.shield)) < hp_pre_hit, "Standing flat on ground without jumping cleanly registers Tsunami Wave hit")
+	game.combat.heal(40, 40)
+	game.dragon_boss._clear_active_hazards()
+
+	# 6c. Verify Pillar Perch State, Pillar-Specific Attacks (Hydro-Breath Cover Block & Chain Lightning) & Crystal Shatter Interruption!
+	game.dragon_boss.force_perch_on_pillar_for_test(0)
+	var perch_err: float = game.dragon_boss.dragon_root.position.distance_to(game.dragon_boss._pillar_perch_pos(0))
+	verify(game.dragon_boss.boss_state == "perched" and perch_err < 0.10, "Yinglong lands & perches flush atop North Sovereign Dragon Pillar P0 (err=%.3fm)" % perch_err)
+	# Stand behind Pillar #4 shielding from Dragon perched on Pillar #0 -> verify real Raycast pillar cover blocks Hydro-Breath!
+	var p4_pos: Vector3 = lay.DRAGON_PILLARS[4].pos
+	var dir_from_p0 := (Vector3(p4_pos.x, 0.0, p4_pos.z) - Vector3(lay.DRAGON_PILLARS[0].pos.x, 0.0, lay.DRAGON_PILLARS[0].pos.z)).normalized()
+	var behind_p4 := Vector3(p4_pos.x, lay.LAND_Y + 1.10, p4_pos.z) + dir_from_p0 * 3.0
+	var cover_ok: bool = game.dragon_boss._is_point_shielded_by_pillar(game.dragon_boss.current_mouth_pos, behind_p4)
+	verify(cover_ok, "Solid Dragon Pillar P4 physically occludes perched Yinglong's Hydro-Lightning Breath raycast!")
+	game.dragon_boss.spawn_pillar_chain_for_test()
+	verify(game.dragon_boss.active_hazards.size() >= 1 and str(game.dragon_boss.active_hazards[-1].kind) == "pillar_chain", "Perched Yinglong triggers 9-Pillar Chain Lightning with crackling pillar-to-pillar arcs")
+	# Shoot Perched Pillar P0's Resonance Crystal -> shatters crystal & knocks Dragon straight into Chest Pearl Stagger!
+	game.dragon_boss.hit_pillar_crystal_for_test(0)
+	verify(game.dragon_boss.crystals_shattered >= 1 and not bool(game.chengzhuang_world.dragon_pillars[0].alive) and game.dragon_boss.stagger_left > 0.0, "Shooting perched Pillar P0's Resonance Crystal shatters it & knocks Yinglong into Chest Pearl Stagger!")
+	# End crystal stagger cleanly to test Scale Deflection & 3-Orb break next!
+	game.dragon_boss.stagger_left = 0.01
+	game.dragon_boss.update(0.05)
 
 	# Dragon Scales deflect direct body bullets (0 dmg!) while Word Orbs are active
 	var hp_before_scales: int = game.dragon_boss.hp

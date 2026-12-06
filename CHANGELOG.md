@@ -4,6 +4,31 @@
 
 ---
 
+## [v0.10.2] - 2026-12-03
+
+**「盘龙九柱 · 沧澜镇水应龙」旗舰首领全面重制版 × 99 骨 CC0 真实骨骼动画 × 非塑料 2K PBR 龙鳞材质 × 88m × 88m 九柱盘龙古渡大场地 × 物理级 3D 翻卷海啸/分叉天雷/柱掩龙息与 11 条实录级 3D 空间龙声**：
+- **99 骨东方神兽「沧澜镇水应龙」非塑料高精 PBR 重制与 10 段真骨骼动作库（`tools/fetch_v0102_dragon_cc0.py`、`tools/generate_v0102_dragon_textures.py`、`tools/build_v0102_yinglong_dragon.py` → `v010_boss_river_dragon.glb`、`game/assets/portraits/river_dragon.png`、`game/assets/pbr_v0102_dragon/`）**：
+  - 引入 **CC0 1.0 `Mesh2Motion` 开源巨龙骨架与 12 套专业动画师原制无损 `.blend` 动作库**，搭配 **CC0 `ambientCG` `Leather037` / `Metal048A` / `Rock058` 1K PBR 贴图**，全部归档溯源并登记于 `game/THIRD_PARTY.txt`；
+  - 彻底根治旧版巨龙“塑料反光、动作僵硬”问题：在 Blender 5.3 内经 Catmull-Clark 细分与东方神兽精雕（实焊分支金鹿角、飘逸龙须、装甲眉骨深陷琥珀竖瞳、背鳍棘刺、龙尾羽簇与胸口发光沧澜龙珠），融合 **2048×2048 叠瓦菱形龙鳞 PBR（高糙度干涩玉鳞 + 湿润鳞缝微反光 + 金铜腹甲 + 透光脉络双翼）**，输出 `23,124` 三角面、9 组 PBR 材质、99 变形骨、`25.6m` 翼展、`10` 段完整骨骼动画（`Fly_Flap / Fly_Glide / Pillar_Land / Pillar_Idle / Pillar_TakeOff / Dragon_Roar / Hydro_Breath / Dive_Attack / Stagger_Hurt / Victory_Death`）与 1:1 Cycles 影棚立绘，Godot 导入零报错。
+- **诚庄北港扩展为 `88m × 88m`「盘龙古渡 · 九柱龙潭」× 9 根盘龙神柱与可射爆「镇龙灵晶」（`tools/build_v0102_dragon_pillars.py` → `v0102_dragon_pillar.glb`、`chengzhuang_layout.gd`、`chengzhuang_world.gd`）**：
+  - 仅向北扩建诚庄河港边界（`MIN_Z: -190 → -224`，总图 `240m × 314m`），南/中/东/西村落老街、拱桥、稻田、NPC 与营地 100% 无损保留；同步校准全图活水深度贴图 UV 与外围远景防侵入边界，维持内外河岸 `0.0000m` 无缝衔接；
+  - 围绕直径 `29m` 深水龙潭（`BOSS_ARENA_CENTER = (0, 1.15, -156)`）按 `R = 31.5m` 环形矗立 **9 根 `11.5m–17.5m` 错层雕花青石盘龙神柱**（石底座 + 立体缠绕古铜盘龙柱身 + 莲台栖柱顶 + 悬空旋转青金双环「镇龙灵晶」），全部柱身挂接 `Layer 1` `"stone"` 实心碰撞，既可真实格挡应龙雷水吐息，又可开枪射爆柱顶灵晶触发末影龙式打断硬直！
+- **末影龙式广域巡空—累极栖柱—双态异构招式 AI 与 3D 实体物理级特效（`dragon_boss.gd`、`dragon_vfx.gd`、`ballistics.gd`、`main.gd`）**：
+  - 全新状态机驱动应龙在九柱上空 `R = 24..50m`、`Y = 15..26m` 真实展翼盘旋、倾斜压弯、贴水俯冲破浪，飞行体力耗尽后自动选柱精准贴合降落（实测 `0.000m` 落柱零穿模），连接柱顶「镇龙灵晶」并释放迥异于空战的 **栖柱专属招式**：
+    - **沧澜雷水龙息横扫（真物理射线遮挡）**：自应龙实时 `mouth_upper` 骨骼口部喷涌双层高压螺旋水雷光束，命中 `Layer 1` 盘龙神柱瞬间被物理截断并炸开蒸汽水花，躲在神柱后方即可完美格挡；
+    - **九柱高压链式引雷阵**：相邻神柱灵晶间拉起高频闪烁 3D 特斯拉电弧，随后劈落多道多分支立体分叉天雷；
+    - **射爆镇龙灵晶反制**：射击应龙所栖神柱顶部悬空旋转灵晶即可当场轰碎并把应龙击落硬直、直接暴露胸口金色龙珠暴击窗口；
+  - 彻底告别旧版“发光光圈/塑料柱”与不公平跳浪判定：实装 **恒定厚度 3D 翻卷破碎海啸浪墙**（`±0.58m` 精准浪尖核心判定 + 按 `[Space]` 起跳瞬间无敌保护 + `完美跃浪闪避` 音效与提示，彻底修正“明明跳起却被判中”问题）、**多分支立体分叉天雷 + 瞬时强光与焦黑电坑**、**双层扭转螺旋水柱喷泉与立体飞溅水冠**、**14m 俯冲破浪水墙** 及 **可在半空击爆的追踪风暴水雷球**。
+- **11 条 CC0 实录母带龙战音效与真 3D 空间音频（`tools/build_v0102_dragon_sfx.py`、`main.gd`、`dragon_boss.gd`）**：
+  - 采集 10 组 OpenGameArt CC0 真实录音（振翼、巨兽吼啸、雷暴、海浪、40 组实录水花、碎晶、崩石、烈息），混音母带处理为 **11 条 44.1kHz WAV**（全面升级 `dragon_roar` / `water_eruption` / `tidal_wave` / `thunder_strike`，新增 `dragon_wing_beat` / `dragon_perch_land` / `dragon_takeoff` / `dragon_breath_roar` / `pillar_crystal_shatter` / `lightning_chain_arc` / `wave_dodge_whoosh`）；
+  - 为 `main.gd` 实装基于 `AudioStreamPlayer3D` 的真 3D 空间距离衰减与左右声道声像定位（`play_sfx_3d`），振翼、落柱震地、起飞、龙息、柱间电弧、灵晶爆碎与落雷均可听声辨位。
+- **全量静态排查与实机热修（`chengzhuang_events.gd`、`main.gd`、`lore_codex_ui.gd`、`dragon_boss.gd`、`chengzhuang.gd`）**：
+  - 根治诚庄 4 处观景打卡点按 `[F]` 后陷入静态视角无法切回的缺陷（修复 `_end_scenic_pan()` 误调不存在方法 `apply_camera_mode()` 的运行时中断，改为显式关闭 `scenic_cam.current` 并恢复 `player.camera.current = true`，支持按 `[Space]`/`[Esc]` 随时提前结束 2.8s 巡航，并移除无头跳过后门、补齐 4 处打卡点真镜头切回回归断言）；
+  - 全仓静态跨脚本方法与音效 ID 排查顺手根治两处潜在隐患：修复 `lore_codex_ui.gd` 打开图鉴时误调 `rangers.close_modal()`（应为 `close_npc_modal()`），修复 `dragon_boss.gd` 击败应龙时误写音效 ID `loot_reveal_mythic_red`（应为 `loot_mythic_red`），并清理残留抓图文件。
+- **全量回归、双后端真机两轮打磨审图与 Windows 独立包验收**：14 套源码自动化回归 **`939 / 939 PASS` 零失败**（`chengzhuang.gd` 扩充至 **`83 / 83`**，全面覆盖九柱灵晶、10 段骨骼动作、5 秒广域巡空 `43.6m`、公平跃浪闪避、`0.000m` 精准落柱、神柱物理遮挡龙息、九柱雷链、射爆灵晶打断硬直与 4 处打卡点镜头切回）；Forward+ 与 GL Compatibility 双后端 16 机位真机实拍两轮精修目检零报错；同步完成隐私红线 0 命中核查与 `v0.10.2` Windows 独立包四层验证。
+
+---
+
 ## [v0.10.1] - 2026-12-03
 
 **「诚庄村河港」活态江南村落大改造 × 零穿模实心物理 × 烟山/诚庄双图竹石子弹穿隙与花草互动压弯 × 全套接取→交付任务闭环与水车渡槽灌田奇观正式验收版**：
